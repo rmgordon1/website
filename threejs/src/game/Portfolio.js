@@ -1,52 +1,76 @@
 import { PORTFOLIO_URL } from '../config.js'
 
-/** The leaving animation runs at least this long, so it never just flickers. */
-const MIN_SECONDS = 1.5
-/** Go anyway after this long, even if the portfolio has not finished loading. */
-const MAX_SECONDS = 10
-
 /**
- * Loads the portfolio in a hidden, full-size frame so its page, styles,
- * images and videos land in the browser cache, then resolves. Navigating
- * there afterwards is then close to instant.
+ * Loads the portfolio in a full-size iframe right behind the game's canvas
+ * (which is opaque, so it is never seen). Being on screen, as far as the
+ * browser can tell, matters: off-screen frames get lazy images skipped and
+ * muted videos paused.
  *
- * Resolves after MIN_SECONDS at the earliest and MAX_SECONDS at the latest.
+ * `ready` resolves when the portfolio says so (see bert's GameHandoff): page
+ * loaded, images decoded, every video able to play through. There is no cap.
+ * `reveal()` then puts the frame in front of everything, already playing.
  */
 export function preloadPortfolio()
 {
     const frame = document.createElement('iframe')
     frame.src = PORTFOLIO_URL
-    frame.title = 'portfolio (loading)'
+    frame.title = 'portfolio'
     frame.setAttribute('aria-hidden', 'true')
-    frame.tabIndex = -1
-    // Full size, so lazy images inside count as on screen; off to the side, so it is never seen.
+    // No focus or tabbing into it until it is shown.
+    frame.inert = true
     Object.assign(frame.style, {
         position: 'fixed',
-        left: '-200vw',
-        top: '0',
-        width: '100vw',
-        height: '100vh',
+        inset: '0',
+        width: '100%',
+        height: '100%',
         border: '0',
-        visibility: 'hidden',
+        zIndex: '-1',
         pointerEvents: 'none'
     })
 
-    const loaded = new Promise((resolve) => frame.addEventListener('load', resolve, { once: true }))
-    const atLeast = wait(MIN_SECONDS)
-    const atMost = wait(MAX_SECONDS)
+    const ready = new Promise((resolve) =>
+    {
+        const onMessage = (event) =>
+        {
+            if (event.source !== frame.contentWindow || event.data?.type !== 'portfolio-ready') return
+            window.removeEventListener('message', onMessage)
+            resolve()
+        }
+        window.addEventListener('message', onMessage)
+    })
 
     document.body.appendChild(frame)
 
-    return Promise.race([Promise.all([loaded, atLeast]), atMost])
+    return { ready, reveal: () => reveal(frame) }
 }
 
-/** Off to the portfolio for real. */
-export function goToPortfolio()
+/** The portfolio takes over the tab: in front of the game, with its own URL and title. */
+function reveal(frame)
 {
-    window.location.assign(PORTFOLIO_URL)
-}
+    frame.inert = false
+    frame.removeAttribute('aria-hidden')
+    frame.style.zIndex = '1000'
+    frame.style.pointerEvents = 'auto'
+    frame.focus()
 
-function wait(seconds)
-{
-    return new Promise((resolve) => setTimeout(resolve, seconds * 1000))
+    // In production the portfolio is on this origin, so the address bar can say
+    // /portfolio/ and a refresh lands there. In `npm run dev` it is on another
+    // port, which the browser refuses; the URL just stays as it is.
+    try
+    {
+        history.pushState(null, '', PORTFOLIO_URL)
+        // Back to "/" from here: the game again, from the start.
+        window.addEventListener('popstate', () => location.reload())
+    }
+    catch {}
+
+    try { document.title = frame.contentDocument.title }
+    catch {}
+
+    // Back from a page the portfolio linked to can bring this one out of the
+    // browser's cache as it was. Load it fresh instead.
+    window.addEventListener('pageshow', (event) =>
+    {
+        if (event.persisted) location.reload()
+    })
 }

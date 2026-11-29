@@ -23,7 +23,6 @@ export class HUD
         this.startOverlay = document.querySelector('[data-start]')
         this.startButton = document.querySelector('[data-start-button]')
         this.startHint = document.querySelector('[data-start-hint]')
-        this.portfolioButtons = document.querySelectorAll('[data-portfolio-button]')
         this.nameScreen = document.querySelector('[data-name-screen]')
         this.nameForm = document.querySelector('[data-name-form]')
         this.nameInput = document.querySelector('[data-name-input]')
@@ -58,12 +57,6 @@ export class HUD
     onStart(callback)
     {
         this.startButton.addEventListener('click', callback)
-    }
-
-    /** The "portfolio" buttons on the name and paused screens. */
-    onPortfolio(callback)
-    {
-        for (const button of this.portfolioButtons) button.addEventListener('click', callback)
     }
 
     hideStart()

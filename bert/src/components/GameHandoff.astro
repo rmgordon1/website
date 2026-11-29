@@ -1,0 +1,60 @@
+---
+/**
+ * GameHandoff
+ *
+ * The game at / boards the submarine and loads this site in a hidden iframe
+ * behind its canvas. Once everything here is ready to show (page loaded,
+ * fonts in, images decoded, every video able to play through) this tells the
+ * game, and the game reveals the iframe in place of its canvas: no reload, so
+ * the videos are already playing at the cutover.
+ *
+ * While framed, links open in the whole tab, so the first click leaves the
+ * game page behind and the address bar stays right.
+ *
+ * Does nothing when the page is opened normally.
+ */
+---
+
+<script>
+  if (window.self !== window.top) {
+    // Links fill the whole tab, not the iframe.
+    document.addEventListener(
+      'click',
+      (event) => {
+        const link = (event.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null;
+        if (link && !link.target) link.target = '_top';
+      },
+      true,
+    );
+
+    whenReady().then(() => window.parent.postMessage({ type: 'portfolio-ready' }, '*'));
+  }
+
+  async function whenReady() {
+    if (document.readyState !== 'complete') {
+      await new Promise((resolve) => window.addEventListener('load', resolve, { once: true }));
+    }
+    await document.fonts?.ready;
+
+    await Promise.all([
+      ...Array.from(document.querySelectorAll('video'), videoReady),
+      ...Array.from(document.images, (image) => image.decode().catch(() => {})),
+    ]);
+
+    // Two frames, so what was decoded has been painted at least once.
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  }
+
+  /** Resolves once the browser expects the video to play to the end without stalling. */
+  function videoReady(video: HTMLVideoElement): Promise<void> {
+    return new Promise((resolve) => {
+      // No source, or a broken one, would never get there. Do not hold the game up for it.
+      if (!video.currentSrc && !video.src) return resolve();
+      if (video.error || video.readyState >= HTMLMediaElement.HAVE_ENOUGH_DATA) return resolve();
+
+      const done = () => resolve();
+      video.addEventListener('canplaythrough', done, { once: true });
+      video.addEventListener('error', done, { once: true });
+    });
+  }
+</script>

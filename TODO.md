@@ -13,10 +13,12 @@ Things deferred during the three.js merge (2026-11-18). Not urgent; do later.
 ## Assets
 - [x] Draco decoder stays local on purpose (must match the three version): `tools/copy-draco.mjs` copies it from `node_modules/three` before every dev run and build
 - [ ] Move unused 3D models into a git-ignored `unused/` folder (confirm which models are unused)
+- [ ] Bake 30° crease normals into the castle exports in Blender (Shade Auto Smooth on `main_castle` and `triple_castle`), then delete `creaseNormals()` in `threejs/src/world/Castle.js`
 
 ## Features
 - [x] Database: first-come-first-served player names + best lap (`api/`, `threejs/src/game/PlayerName.js`)
 - [x] Show the leaderboard in the game: top 6 on `leaderboard.glb`, fetched once on page load (`threejs/src/world/LeaderboardText.js`)
+- [ ] Build a wall around the play area (`wall.glb` segments with `outpost.glb` towers, both already on CloudFront)
 - [ ] Live leaderboard updates (Server-Sent Events from the API; nginx needs `proxy_buffering off` on that route, here and on EC2)
 - [ ] Secret base placement (new table keyed on `players.id`, new entry in `api/src/db.js` MIGRATIONS)
 - [ ] Name recovery: a cleared browser loses its token and the name with it

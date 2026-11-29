@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { createGLTFLoader } from './gltfLoader.js'
 import { RingFire } from './RingFire.js'
+import { TRICOLORS } from './tricolors.js'
 import { assetUrl } from '../config.js'
 
 /** The gold hoop and its flag. Served out of static/. */
@@ -152,38 +153,16 @@ export function hoopColliders(hoops = hoopPlacements())
     })
 }
 
-/**
- * Cloth colours that still read as stripes against the gold hoop.
- * Spread far enough apart that a flag never gets two stripes of one hue.
- */
-const STRIPE_PALETTE = [
-    '#f4f1ea',
-    '#d7263d',
-    '#1f4e9a',
-    '#f2c14e',
-    '#2f7d4a',
-    '#6b3fa0',
-    '#e07a3d',
-    '#14919b',
-    '#f2a2c0',
-    '#243447'
-]
-
-/** Three different stripe colours. Neighbouring hoops start at different slots. */
+/** One tricolour per hoop, cycling so neighbouring hoops differ. Returns [left, right, centre]. */
 function stripeColors(index)
 {
-    const count = STRIPE_PALETTE.length
-    const first = index % count
-    const second = (first + 3) % count
-    let third = (second + 4) % count
-    while (third === first || third === second) third = (third + 1) % count
-
-    return [first, second, third].map((slot) => new THREE.Color(STRIPE_PALETTE[slot]))
+    const [left, centre, right] = TRICOLORS[index % TRICOLORS.length].stripes
+    return [left, right, centre].map((hex) => new THREE.Color(hex))
 }
 
 /**
  * Gives this hoop its own three stripe colours.
- * Both pale stripes live on one mesh, one on each side of local X, and the
+ * Both outer stripes live on one mesh, one on each side of local X, and the
  * centre stripe is the other mesh. The file shares that geometry and those
  * materials across every hoop, so each hoop gets its own copy.
  */

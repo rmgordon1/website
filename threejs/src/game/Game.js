@@ -12,7 +12,7 @@ import { DockBeacons } from '../world/DockBeacons.js'
 import { Elephant, ELEPHANT } from '../entities/Elephant.js'
 import { Player } from '../player/Player.js'
 import { LAP_MIN_SECONDS, claimName, fetchLeaderboard, nameProblem, rememberName, rememberedName, submitLap, tidyName } from './PlayerName.js'
-import { preloadPortfolio, goToPortfolio } from './Portfolio.js'
+import { preloadPortfolio } from './Portfolio.js'
 
 const LOOK_SENSITIVITY = 0.0025
 
@@ -39,6 +39,8 @@ const SUB_VIEW_OFFSET = new THREE.Vector3(18, 11, 22)
  * so this sits below it, off to the side, looking up the column.
  */
 const PLUNGE_CAMERA_Y = -50
+/** Seconds the re-entry fire burns before the portfolio takes over (or is waited for). */
+const FIRE_SECONDS = 1
 const PLUNGE_SIDE = new THREE.Vector3(22, 0, 10)
 
 /**
@@ -69,18 +71,12 @@ const INTRO_BLACK = new THREE.Color('#000000')
 const START_CUBE_HALF = 14.5
 
 /**
- * TEMPORARY perf experiment: the sun's shadow map is redrawn this often, in
- * seconds, instead of every frame. Drawing it means drawing every
- * shadow-casting mesh again into a 4096² map. The castles never move, so
- * their shadows do not need it; moving things (the elephant, loose bricks)
- * have shadows that step at this rate instead of following smoothly.
- * ?shadowevery=<seconds> overrides it; ?shadowevery=0 is every frame (the old way).
+ * While nothing moves, the sun's shadow map is redrawn this often, in seconds,
+ * instead of every frame. Drawing it means drawing every shadow-casting mesh
+ * again into a 4096² map, and the castles never move. While the elephant
+ * moves it is redrawn every frame (see #tick).
  */
-const SHADOW_EVERY = (() =>
-{
-    const value = Number(new URLSearchParams(location.search).get('shadowevery'))
-    return new URLSearchParams(location.search).has('shadowevery') && Number.isFinite(value) ? value : 1
-})()
+const SHADOW_EVERY = 1
 
 /** How far below the deck a fall has to go before she is put back at the door. */
 const VOID_DROP = 40
@@ -132,7 +128,8 @@ export class Game
         this.hud.onNameSubmit((typed) => this.#submitName(typed))
         this.input.onLockChange = (locked) =>
         {
-            if (this.leaving || this.busted) return
+            // Once aboard it is a cutscene: Esc does not bring up "paused".
+            if (this.state === 'diving' || this.busted) return
             // Sent back to the name screen (the name was taken): that screen stays, not "paused".
             if (!locked && this.playerName === null) return
             locked ? this.hud.hideStart() : this.hud.showStart()
@@ -141,9 +138,14 @@ export class Game
         /** Set by a lap too fast to be real. The game is over until the page is reloaded. */
         this.busted = false
 
-        /** Set once a "portfolio" button is pressed. The game is over from then on. */
-        this.leaving = null
-        this.hud.onPortfolio(() => this.#leaveForPortfolio())
+        /** Seconds the re-entry fire has been burning on the dive. */
+        this.fireTime = 0
+        /** The portfolio, loading behind the canvas since boarding. Null before that. */
+        this.portfolio = null
+        /** Set once the portfolio has said everything on it is ready to show. */
+        this.portfolioReady = false
+        /** Set once the portfolio has taken over the tab. */
+        this.departed = false
 
         this.chaseYaw = 0
         this.chasePitch = 0.1
@@ -360,53 +362,6 @@ export class Game
         this.hud.showNameScreen(rememberedName())
     }
 
-    /**
-     * The opening again, as the way out: black, the world hidden, the
-     * elephant turning where she is, "loading..." over her. The portfolio
-     * loads in a hidden frame meanwhile, and the page goes there once it has.
-     */
-    #leaveForPortfolio()
-    {
-        if (this.leaving) return
-
-        // The buttons only show after the intro, but make sure it never resumes.
-        this.intro.phase = 'done'
-        this.leaving = { spin: 0, yaw: this.elephant.yaw }
-
-        if (document.pointerLockElement) document.exitPointerLock()
-        this.hud.hideStart()
-        this.hud.hideNameScreen()
-        document.body.classList.remove('is-intro', 'is-loaded')
-        document.body.classList.add('is-leaving')
-
-        this.elephant.group.visible = true
-        this.scene.background = INTRO_BLACK
-        this.#hideWorld()
-
-        preloadPortfolio().then(goToPortfolio)
-    }
-
-    #updateLeaving(delta)
-    {
-        const leaving = this.leaving
-        leaving.spin += INTRO.spinSpeed * delta
-
-        // The sky may still arrive late; keep the screen black regardless.
-        if (this.scene.background !== INTRO_BLACK) this.scene.background = INTRO_BLACK
-        this.#hideWorld()
-
-        this.elephant.yaw = leaving.yaw + leaving.spin
-        this.elephant.update(delta, this.elapsed, this.idleControls)
-        this.elephant.setFade(1)
-
-        // Front on, the same framing as the opening, wherever she is now.
-        this.intro.spot.copy(this.elephant.position)
-        this.intro.yaw = leaving.yaw
-        this.#placeIntroCamera(0)
-
-        this.environment.update(this.elephant.position)
-    }
-
     /** From the name screen. A good name starts the game; a bad one says why. */
     #submitName(typed)
     {
@@ -428,7 +383,7 @@ export class Game
 
         claimName(name).then((claim) =>
         {
-            if (claim.ok || this.playerName !== name || this.leaving) return
+            if (claim.ok || this.playerName !== name || this.state === 'diving') return
 
             this.playerName = null
             if (document.pointerLockElement) document.exitPointerLock()
@@ -461,14 +416,6 @@ export class Game
         this.elephant.park(spot, yaw)
         this.#mountElephant()
 
-        // TEMPORARY perf experiment: ?nocube skips the brick box and its Matrix rain
-        // entirely (no bricks, no rain shader, no brick.glb download).
-        if (new URLSearchParams(location.search).has('nocube'))
-        {
-            console.info('[perf] start cube skipped (?nocube)')
-            return
-        }
-
         // A brick box round her, wide enough that the chase camera starts
         // inside it too. She breaks out the same way she breaks the wall.
         this.startCube = new BrickWall({
@@ -498,10 +445,9 @@ export class Game
         this.renderer.shadowMap.enabled = true
         this.renderer.shadowMap.type = THREE.PCFSoftShadowMap
         // Redrawn on a timer in #tick (see SHADOW_EVERY), and whenever the world reappears.
-        this.renderer.shadowMap.autoUpdate = SHADOW_EVERY <= 0
+        this.renderer.shadowMap.autoUpdate = false
         this.renderer.shadowMap.needsUpdate = true
         this.shadowClock = 0
-        console.info(`[perf] shadow map redrawn ${SHADOW_EVERY <= 0 ? 'every frame' : `every ${SHADOW_EVERY} s`}`)
         this.renderer.toneMapping = THREE.ACESFilmicToneMapping
         this.renderer.toneMappingExposure = 0.62
     }
@@ -528,18 +474,12 @@ export class Game
             return castle
         })
 
-        // TEMPORARY perf experiment: ?nocastles hides every castle (no draw, no shadow).
-        // They still load and keep their collision, so the game runs the same otherwise.
-        if (new URLSearchParams(location.search).has('nocastles'))
-        {
-            for (const castle of [this.castle, ...this.outerCastles]) castle.group.visible = false
-            console.info('[perf] castles hidden (?nocastles)')
-        }
-
         this.interior = new Interior()
         this.scene.add(this.interior.group)
         /** The castle whose door was used, while the player is in the room. */
         this.returnCastle = null
+        /** The castle a fall outside puts the walker back on: wherever the elephant was left. */
+        this.spawnCastle = this.castle
         /** Seconds to hide the door prompt after a crossing, so the far side does not ask immediately. */
         this.portalHold = 0
 
@@ -677,6 +617,7 @@ export class Game
             const berth = this.scratchB
             const yaw = this.castle.elephantBerth(berth)
             this.elephant.park(berth, yaw)
+            this.#setOutsideSpawn(this.castle)
             if (this.hud.disqualify()) this.racetrack.abandon()
         }
 
@@ -684,9 +625,7 @@ export class Game
         {
             this.returnCastle = null
             this.player.world.castles = this.outsideCastles
-            this.player.spawn.copy(this.homeSpawn)
-            this.player.spawnYaw = this.homeYaw
-            this.player.voidY = this.homeVoid
+            this.#setOutsideSpawn(this.spawnCastle)
         }
     }
 
@@ -714,7 +653,6 @@ export class Game
 
         this.elephant.park(spot, hoop.yaw)
         this.#mountElephant()
-        this.hud.setNotice('Fly through any ring to start the clock.')
     }
 
     #resize()
@@ -756,25 +694,14 @@ export class Game
     {
         const delta = Math.min(this.clock.getDelta(), 0.05)
 
-        if (SHADOW_EVERY > 0)
+        // A moving elephant drags the shadow volume with her (the sun follows
+        // her), so a throttled map visibly snaps once per redraw. Redraw every
+        // frame while she moves; idle frames keep the saving.
+        this.shadowClock += delta
+        if (this.#elephantMoved() || this.shadowClock >= SHADOW_EVERY)
         {
-            this.shadowClock += delta
-            // A moving elephant drags the shadow volume with her (the sun
-            // follows her), so a throttled map visibly snaps once per redraw.
-            // Redraw every frame while she moves; idle frames keep the saving.
-            if (this.#elephantMoved() || this.shadowClock >= SHADOW_EVERY)
-            {
-                this.shadowClock = 0
-                this.renderer.shadowMap.needsUpdate = true
-            }
-        }
-
-        if (this.leaving)
-        {
-            this.#updateLeaving(delta)
-            this.renderer.render(this.scene, this.camera)
-            this.input.endFrame()
-            return
+            this.shadowClock = 0
+            this.renderer.shadowMap.needsUpdate = true
         }
 
         if (this.busted)
@@ -794,7 +721,8 @@ export class Game
         }
 
         // Esc releases the pointer and raises the pause screen. Hold the world there.
-        if (!this.input.locked)
+        // Not during the dive, though: that plays on regardless.
+        if (!this.input.locked && this.state !== 'diving')
         {
             if (this.state === 'walking') this.player.applyToCamera(this.camera)
             this.environment.update(this.#focusPosition())
@@ -841,11 +769,7 @@ export class Game
         this.player.look(this.input.mouseDeltaX, this.input.mouseDeltaY)
 
         const shouldRespawn = this.player.update(delta, this.input)
-        if (shouldRespawn)
-        {
-            this.player.respawn()
-            this.hud.setNotice(this.returnCastle ? 'Back by the door.' : 'Back in the courtyard.')
-        }
+        if (shouldRespawn) this.player.respawn()
 
         // A crossing puts the player down beside the far door. Hold the prompt
         // until they have had a moment to step clear of it.
@@ -912,18 +836,27 @@ export class Game
             this.hud.setCourse(this.hud.lapRunning
                 ? `${this.racetrack.found} of ${HOOP_COUNT} rings`
                 : null)
-        const aimHint = this.invertPitch ? 'W / S aim up / down' : 'W / S aim down / up'
-        this.hud.setPrompt(canDismount
-            ? 'Press E to dismount'
-            : `Space to fly · ${aimHint} · A / D turn · any ring counts`)
+        this.hud.setPrompt(canDismount ? 'Press E to dismount' : null)
         this.hud.hideBoatReadout()
         this.hud.setCrosshairVisible(this.helmView)
     }
 
     /** The boat has been boarded. She seals and sinks; the view stays on her. */
+    /**
+     * The dive plays until the re-entry fire has burned for FIRE_SECONDS, then
+     * the portfolio, loading out of sight since boarding, takes over the tab. If it is not ready
+     * yet, the dive carries on with "loading..." over it until it is.
+     */
     #updateDiving(delta)
     {
         this.elephant.update(delta, this.elapsed, this.idleControls)
+
+        if (this.castle.reentryHeat > 0) this.fireTime += delta
+        if (this.fireTime >= FIRE_SECONDS && !this.departed)
+        {
+            if (this.portfolioReady) this.#handOverToPortfolio()
+            else document.body.classList.add('is-dive-loading')
+        }
 
         this.hud.setPrompt(null)
         this.hud.setCourse(null)
@@ -1221,11 +1154,35 @@ export class Game
         if (!this.castle.depart()) return
 
         this.state = 'diving'
+        this.fireTime = 0
+        this.portfolio = preloadPortfolio()
+        this.portfolio.ready.then(() => { this.portfolioReady = true })
         this.subViewReady = false
         this.plungeReady = false
         this.hud.setPrompt(null)
         this.hud.setCrosshairVisible(false)
-        this.hud.setNotice('The hatch seals.')
+    }
+
+    /**
+     * The portfolio, already playing behind the canvas, comes to the front.
+     * The game stops for good and gives its GPU memory back.
+     */
+    #handOverToPortfolio()
+    {
+        this.departed = true
+        if (document.pointerLockElement) document.exitPointerLock()
+
+        this.portfolio.reveal()
+        document.body.classList.remove('is-dive-loading')
+        document.body.classList.add('is-portfolio')
+
+        // Not from inside this frame's tick: let it finish, then shut down.
+        requestAnimationFrame(() =>
+        {
+            this.renderer.setAnimationLoop(null)
+            this.renderer.dispose()
+            this.renderer.forceContextLoss()
+        })
     }
 
     #dismountElephant()
@@ -1243,6 +1200,7 @@ export class Game
         {
             const yaw = castle.elephantBerth(this.scratchB)
             this.elephant.park(this.scratchB, yaw)
+            this.#setOutsideSpawn(castle)
         }
         else this.elephant.halt()
 
@@ -1251,7 +1209,6 @@ export class Game
         this.player.pitch = 0
 
         if (this.hud.disqualify()) this.racetrack.abandon()
-        else this.hud.setNotice('Back on the platform.')
     }
 
     /**
@@ -1289,7 +1246,6 @@ export class Game
         this.player.spawnYaw = yaw
         this.player.voidY = -30
         this.portalHold = 0.45
-        this.hud.setNotice('Inside the castle.')
     }
 
     #leaveInterior()
@@ -1305,11 +1261,29 @@ export class Game
         this.player.onGround = true
         this.player.yaw = yaw
         this.player.pitch = 0
-        this.player.spawn.copy(this.homeSpawn)
-        this.player.spawnYaw = this.homeYaw
-        this.player.voidY = this.homeVoid
+        this.#setOutsideSpawn(this.spawnCastle)
         this.portalHold = 0.45
-        this.hud.setNotice('Back outside.')
+    }
+
+    /**
+     * Where a fall outside puts the walker: the courtyard at the main castle,
+     * or a triple castle's landing, so the elephant parked there stays in reach.
+     */
+    #setOutsideSpawn(castle)
+    {
+        this.spawnCastle = castle
+        const player = this.player
+
+        if (castle === this.castle)
+        {
+            player.spawn.copy(this.homeSpawn)
+            player.spawnYaw = this.homeYaw
+            player.voidY = this.homeVoid
+            return
+        }
+
+        player.spawnYaw = castle.doorExit(player.spawn)
+        player.voidY = player.spawn.y - VOID_DROP
     }
 
     /** The castle whose deck is under (x, z), if any. */

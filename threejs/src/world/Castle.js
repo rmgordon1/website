@@ -803,23 +803,8 @@ function advanceMarquee(delta)
  * included. Interpolated down the long wall triangles, that streaks the
  * stone. Rebuilt here: faces meeting at more than this angle get a hard
  * crease, flatter ones (the round towers) stay smooth.
- *
- * Temporary, to check the fix before it goes into the Blender export.
- * Add ?normals=original to the URL to see the exported normals instead.
  */
 const CREASE_ANGLE = THREE.MathUtils.degToRad(30)
-
-function keepExportedNormals()
-{
-    try
-    {
-        return new URLSearchParams(globalThis.location?.search ?? '').get('normals') === 'original'
-    }
-    catch
-    {
-        return false
-    }
-}
 
 /**
  * Hard-edged meshes only. The cloud is soft by design, and the sign's glass
@@ -827,8 +812,6 @@ function keepExportedNormals()
  */
 function creaseNormals(root)
 {
-    if (keepExportedNormals()) return
-
     let meshes = 0
     root.traverse((child) =>
     {
@@ -852,30 +835,14 @@ function creaseNormals(root)
  * double-sided, so drawn twice. Past a distance, swap each for a clustered
  * copy with about a tenth of the triangles. The cloud is soft, so at range
  * the difference does not read.
- *
- * TEMPORARY perf experiment flag: ?nolod keeps the full clouds at every distance.
  */
 /** Clustering grid, in the export's units (SCALE = 5, so 1.25 m). */
 const CLOUD_LOD_CELL = 0.25
 /** Metres beyond the cloud's farthest point from its origin before the swap. */
 const CLOUD_LOD_MARGIN = 60
 
-function cloudLodDisabled()
-{
-    try
-    {
-        return new URLSearchParams(globalThis.location?.search ?? '').has('nolod')
-    }
-    catch
-    {
-        return false
-    }
-}
-
 function addCloudLods(root)
 {
-    if (cloudLodDisabled()) return
-
     const clouds = []
     root.traverse((child) =>
     {

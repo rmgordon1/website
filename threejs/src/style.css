@@ -442,39 +442,23 @@ body.is-loaded .loading
     to { clip-path: inset(-0.5em -0.5em -0.5em -0.5em); }
 }
 
-/* "portfolio" next to play / resume: the same pill, quieter until hovered. */
-.start__panel .start__secondary
-{
-    margin-left: 0.8em;
-    border-color: rgba(225, 6, 0, 0.3);
-    background: transparent;
-    opacity: 0.8;
-}
-
-.start__panel .start__secondary:hover
-{
-    opacity: 1;
-}
-
 /*
- * Leaving for the portfolio: the opening again. Black, the elephant turning,
- * "loading..." over her, while the portfolio loads out of sight.
+ * The dive has played its five seconds but the portfolio is still loading:
+ * the dive carries on, with "loading..." over it.
  */
-body.is-leaving .ui
-{
-    visibility: hidden;
-}
-
-body.is-leaving .start
-{
-    opacity: 0;
-    pointer-events: none;
-}
-
-body.is-leaving .loading
+body.is-dive-loading .loading
 {
     display: block;
     opacity: 1;
+}
+
+/* The portfolio has taken over the tab (its iframe is in front). Nothing of the game stays. */
+body.is-portfolio canvas.webgl,
+body.is-portfolio .ui,
+body.is-portfolio .start,
+body.is-portfolio .loading
+{
+    display: none;
 }
 
 /* ---------------------------------------------------------------- cheater */
