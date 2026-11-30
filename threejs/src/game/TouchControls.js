@@ -5,9 +5,11 @@
  * - the joystick (bottom left, fixed) is WASD, part way when pushed part
  *   way; pushed to the edge on foot it also holds Shift (sprint)
  * - a drag anywhere else on the screen is the mouse (look around)
- * - each button holds a key: jump / fly (Space), boost (Shift), view (V),
- *   and the action button (E), which only shows while the game offers
- *   something to do, labelled with what that is
+ * - each button holds a key: jump / fly (Space), view (V), and the action
+ *   button (E), which only shows while the game offers something to do,
+ *   labelled with what that is
+ * - boost (Shift) is a toggle instead: tap on, tap off, so one thumb can
+ *   fly while it stays on. It turns off on landing and on pause
  * - pause frees the "lock", which brings up the paused screen
  *
  * Held in portrait, or sent to the background, the game pauses.
@@ -63,6 +65,8 @@ export class TouchControls
         this.root.dataset.mode = mode ?? 'none'
         // Sprint is a walking thing. Riding has its own boost button.
         if (mode !== 'walking') this.input.releaseVirtual(SPRINT_KEY)
+        // A boost left on shouldn't still be on next ride.
+        if (mode !== 'riding') this.#releaseToggles()
     }
 
     /**
@@ -171,11 +175,35 @@ export class TouchControls
         this.input.releaseVirtual(SPRINT_KEY)
     }
 
+    #releaseToggles()
+    {
+        for (const button of this.keyButtons)
+        {
+            if (!('touchToggle' in button.dataset)) continue
+            button.classList.remove('is-down')
+            this.input.releaseVirtual(button.dataset.touchKey)
+        }
+    }
+
     #setupButtons()
     {
         for (const button of this.keyButtons)
         {
             const code = button.dataset.touchKey
+            button.addEventListener('contextmenu', (event) => event.preventDefault())
+
+            // A toggle flips on each tap rather than being held.
+            if ('touchToggle' in button.dataset)
+            {
+                button.addEventListener('pointerdown', () =>
+                {
+                    const on = !button.classList.contains('is-down')
+                    button.classList.toggle('is-down', on)
+                    if (on) this.input.pressVirtual(code)
+                    else this.input.releaseVirtual(code)
+                })
+                continue
+            }
 
             button.addEventListener('pointerdown', (event) =>
             {
@@ -191,8 +219,6 @@ export class TouchControls
             }
             button.addEventListener('pointerup', lift)
             button.addEventListener('pointercancel', lift)
-            // No long-press menu or text selection on a held button.
-            button.addEventListener('contextmenu', (event) => event.preventDefault())
         }
     }
 }
