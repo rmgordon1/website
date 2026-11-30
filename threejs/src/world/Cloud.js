@@ -426,7 +426,7 @@ function loadPuff()
 }
 
 /** One merged mesh per layout. Castles with the same layout share its geometry. */
-function loadCloudGeometry(layout)
+export function loadCloudGeometry(layout)
 {
     if (!cloudPromises.has(layout))
     {

@@ -8,13 +8,14 @@ import * as THREE from 'three'
 import { Elephant, ELEPHANT } from '../src/entities/Elephant.js'
 import { Castle, CASTLE, CASTLE_RING, CLOUD_LAYOUT, MAIN_YAW, DECK_Y, measureFlightVoxels, voxelSphereHits, voxelSweepSphere } from '../src/world/Castle.js'
 import { Cloud, buildCloudGeometry, placePuffs } from '../src/world/Cloud.js'
-import { HOOP_COUNT, HOOP_Z_JITTER, Racetrack, hoopPoint, paintFlag } from '../src/world/Racetrack.js'
+import { HOOP_COUNT, HOOP_Z_JITTER, Racetrack, hoopPlacements, hoopPoint, paintFlag } from '../src/world/Racetrack.js'
 import { CHEATER_BURST, Confetti } from '../src/world/Confetti.js'
 import { LEADERBOARD_ROWS, leaderboardLines } from '../src/world/LeaderboardText.js'
 import { LAP_MIN_SECONDS } from '../src/game/PlayerName.js'
 import { formatLap } from '../src/game/HUD.js'
 import { BrickWall, brickSlots, BRICK } from '../src/world/BrickWall.js'
 import { DockBeacons } from '../src/world/DockBeacons.js'
+import { Boundary, FOOT_Y, OUTPOST_TOP, PITCH, WALL_TOP, boundaryLayout } from '../src/world/Boundary.js'
 import { fitToEnvelope, solidifyTusks } from '../src/entities/elephantModel.js'
 import { EyeFire, PURPLE_FLAME } from '../src/entities/EyeFire.js'
 import { Player } from '../src/player/Player.js'
@@ -1241,6 +1242,51 @@ group('cloud', () =>
     }
     const swing = Math.max(...heights) - Math.min(...heights)
     check('the cloud bobs gently', swing > 0.05 && swing < 0.2, swing.toFixed(3))
+})
+
+group('boundary wall', () =>
+{
+    const layout = boundaryLayout()
+    const { outposts, walls } = layout
+    check('one wall section per outpost, a multiple of four', walls.length === outposts.length && walls.length % 4 === 0, String(walls.length))
+
+    const chords = outposts.map((outpost, index) =>
+    {
+        const next = outposts[(index + 1) % outposts.length]
+        return Math.hypot(next.x - outpost.x, next.z - outpost.z)
+    })
+    check('every outpost is one pitch from the next', chords.every((chord) => Math.abs(chord - PITCH) < 1e-6),
+        `${Math.min(...chords).toFixed(4)}..${Math.max(...chords).toFixed(4)}`)
+
+    // Symmetric about x = -151 and z = 0: each outpost has its mirror images.
+    const has = (x, z) => outposts.some((outpost) => Math.abs(outpost.x - x) < 1e-6 && Math.abs(outpost.z - z) < 1e-6)
+    check('symmetric about both axes', outposts.every((o) => has(-302 - o.x, o.z) && has(o.x, -o.z)))
+
+    const inside = (x, z) => ((x + 151) / layout.semiX) ** 2 + (z / layout.semiZ) ** 2
+    const course = [...hoopPlacements(), ...CASTLE_RING, { x: 0, z: 0 }]
+    check('every hoop and castle is well inside', course.every((spot) => inside(spot.x, spot.z) < 0.8),
+        Math.max(...course.map((spot) => inside(spot.x, spot.z))).toFixed(3))
+
+    const boundary = new Boundary({ loadModel: false })
+    check('the stone starts at deck level, and she can climb over the outposts',
+        Math.abs(WALL_TOP - (DECK_Y - 1) - 30.4) < 0.5 && OUTPOST_TOP < 70, `wall top ${WALL_TOP.toFixed(1)}, outposts ${OUTPOST_TOP.toFixed(1)}`)
+    check('there is a collider for each section', boundary.colliders.length === walls.length)
+
+    // Fly her east at full boost into the +x end, low enough to hit it, and
+    // north into the middle of a long side.
+    for (const [start, yaw] of [[new THREE.Vector3(60, DECK_Y + 2, 5), Math.PI / 2], [new THREE.Vector3(-140, DECK_Y + 2, 100), 0]])
+    {
+        const elephant = new Elephant(start, { loadModel: false, yaw, castles: boundary.colliders })
+        for (let step = 0; step < 600; step++) elephant.update(1 / 60, step / 60, { throttle: 1, pitch: 0, steer: 0, boost: true })
+        const reach = Math.hypot((elephant.position.x + 151) / layout.semiX, elephant.position.z / layout.semiZ)
+        check('the wall stops her flying out', reach < 1, `ended at x ${elephant.position.x.toFixed(1)}, z ${elephant.position.z.toFixed(1)}`)
+    }
+
+    // Above the outposts she clears it.
+    const high = new Elephant(new THREE.Vector3(60, OUTPOST_TOP + 5, 5), { loadModel: false, yaw: Math.PI / 2, castles: boundary.colliders })
+    for (let step = 0; step < 900; step++) high.update(1 / 60, step / 60, { throttle: 1, pitch: 0, steer: 0, boost: true })
+    const highReach = Math.hypot((high.position.x + 151) / layout.semiX, high.position.z / layout.semiZ)
+    check('she can fly over the top', highReach > 1, `ended at x ${high.position.x.toFixed(1)}`)
 })
 
 group('Leaderboard and the cheater burst', () =>

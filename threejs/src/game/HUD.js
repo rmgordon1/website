@@ -41,6 +41,11 @@ export class HUD
         this.invertLabel = document.querySelector('[data-invert-label]')
         this.crosshairElement = document.querySelector('[data-crosshair]')
         this.cheaterElement = document.querySelector('[data-cheater]')
+        this.viewToggle = document.querySelector('[data-view-toggle]')
+        this.invertToggle = document.querySelector('[data-invert-toggle]')
+        this.helmView = false
+        /** Told whenever the prompt changes (the touch action button shows it). */
+        this.onPromptChange = null
         this.controlMode = 'walking'
         this.pitchInverted = false
 
@@ -57,6 +62,25 @@ export class HUD
     onStart(callback)
     {
         this.startButton.addEventListener('click', callback)
+    }
+
+    /** The paused screen's view and invert buttons (shown on touch only). */
+    onViewToggle(callback)
+    {
+        this.viewToggle.addEventListener('click', callback)
+    }
+
+    onInvertToggle(callback)
+    {
+        this.invertToggle.addEventListener('click', callback)
+    }
+
+    setHelmView(helm)
+    {
+        if (helm === this.helmView) return
+
+        this.helmView = helm
+        this.viewToggle.textContent = helm ? 'view: first person' : 'view: third person'
     }
 
     hideStart()
@@ -124,6 +148,7 @@ export class HUD
         this.prompt = text
         this.promptElement.textContent = text ?? ''
         this.promptElement.classList.toggle('is-visible', Boolean(text))
+        this.onPromptChange?.(text)
     }
 
     setCourse(text)
@@ -244,6 +269,7 @@ export class HUD
         this.pitchInverted = inverted
         this.aimLabel.textContent = inverted ? 'Aim up / down' : 'Aim down / up'
         this.invertLabel.textContent = inverted ? 'Invert up / down · on' : 'Invert up / down'
+        this.invertToggle.textContent = inverted ? 'invert: on' : 'invert: off'
     }
 
     update(delta)

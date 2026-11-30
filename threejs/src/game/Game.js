@@ -1,10 +1,12 @@
 import * as THREE from 'three'
 import { Input } from './Input.js'
+import { TouchControls } from './TouchControls.js'
 import { HUD } from './HUD.js'
 import { Environment } from '../world/Environment.js'
 import { Castle, CASTLE, CASTLE_RING, MAIN_YAW, voxelSweepSphere } from '../world/Castle.js'
 import { Interior } from '../world/Interior.js'
 import { HOOP_COUNT, Racetrack } from '../world/Racetrack.js'
+import { Boundary } from '../world/Boundary.js'
 import { CHEATER_BURST, Confetti } from '../world/Confetti.js'
 import { LEADERBOARD_ROWS } from '../world/LeaderboardText.js'
 import { BrickWall, cubeSlots } from '../world/BrickWall.js'
@@ -110,6 +112,19 @@ export class Game
 
         this.input = new Input(canvas)
         this.hud = new HUD()
+        /** On-screen controls, on phones and tablets only. */
+        this.touch = this.input.touch ? new TouchControls(this.input) : null
+        if (this.touch) this.hud.onPromptChange = (text) => this.touch.setAction(text)
+        this.hud.onViewToggle(() =>
+        {
+            this.helmView = !this.helmView
+            this.hud.setHelmView(this.helmView)
+        })
+        this.hud.onInvertToggle(() =>
+        {
+            this.invertPitch = !this.invertPitch
+            this.hud.setPitchInverted(this.invertPitch)
+        })
         this.hud.onStart(() =>
         {
             if (this.busted) return
@@ -128,6 +143,7 @@ export class Game
         this.hud.onNameSubmit((typed) => this.#submitName(typed))
         this.input.onLockChange = (locked) =>
         {
+            this.touch?.reset(locked)
             // Once aboard it is a cutscene: Esc does not bring up "paused".
             if (this.state === 'diving' || this.busted) return
             // Sent back to the name screen (the name was taken): that screen stays, not "paused".
@@ -386,7 +402,7 @@ export class Game
             if (claim.ok || this.playerName !== name || this.state === 'diving') return
 
             this.playerName = null
-            if (document.pointerLockElement) document.exitPointerLock()
+            this.input.release()
             this.hud.hideStart()
             this.hud.showNameScreen(name)
             this.hud.setNameHint(claim.reason)
@@ -486,6 +502,23 @@ export class Game
         this.racetrack = new Racetrack()
         this.scene.add(this.racetrack.group)
 
+        /** The wall and outposts round the whole course. */
+        this.boundary = new Boundary()
+        this.scene.add(this.boundary.group)
+        // The wall usually arrives after the intro has built every shader.
+        // Build its own as soon as it is in, so the first sight of it does
+        // not hitch. compile skips hidden objects, and the intro hides the
+        // world, so it is shown just for the (synchronous) traversal.
+        this.boundary.loaded.then(() =>
+        {
+            const group = this.boundary.group
+            const wasVisible = group.visible
+            group.visible = true
+            const compiling = this.renderer.compileAsync(group, this.camera, this.scene)
+            group.visible = wasVisible
+            return compiling
+        }).catch(() => {})
+
         this.confetti = new Confetti()
         this.scene.add(this.confetti.group)
         /** The elephant, after a cheated lap. */
@@ -501,7 +534,7 @@ export class Game
         this.elephant = new Elephant(berth, {
             yaw: elephantYaw,
             floor: (x, z, ceiling) => this.#surfaceAt(x, z, ceiling),
-            castles: [this.castle, ...this.outerCastles, ...this.racetrack.colliders]
+            castles: [this.castle, ...this.outerCastles, ...this.racetrack.colliders, ...this.boundary.colliders]
         })
         this.scene.add(this.elephant.group, this.elephant.effects)
 
@@ -745,6 +778,8 @@ export class Game
 
         this.hud.setControlMode(this.state === 'diving' ? null : this.state)
         this.hud.setPitchInverted(this.invertPitch)
+        this.hud.setHelmView(this.helmView)
+        this.touch?.setMode(this.state === 'diving' ? null : this.state)
 
         this.castle.update(delta, this.player.position)
         for (const castle of this.outerCastles) castle.update(delta)
@@ -910,7 +945,7 @@ export class Game
         this.elephant.group.visible = false
         this.elephant.effects.visible = false
 
-        if (document.pointerLockElement) document.exitPointerLock()
+        this.input.release()
         this.hud.showCheater()
     }
 
@@ -1170,7 +1205,7 @@ export class Game
     #handOverToPortfolio()
     {
         this.departed = true
-        if (document.pointerLockElement) document.exitPointerLock()
+        this.input.release()
 
         this.portfolio.reveal()
         document.body.classList.remove('is-dive-loading')

@@ -443,7 +443,7 @@ body.is-loaded .loading
 }
 
 /*
- * The dive has played its five seconds but the portfolio is still loading:
+ * The dive has played its FIRE_SECONDS but the portfolio is still loading:
  * the dive carries on, with "loading..." over it.
  */
 body.is-dive-loading .loading
@@ -513,5 +513,268 @@ body.is-busted .ui
     .cheater
     {
         animation: none;
+    }
+}
+
+/* ------------------------------------------------------------------ touch */
+
+/*
+ * Phones and tablets (game/TouchControls.js). A fixed joystick bottom left,
+ * buttons bottom right, pause top right; a drag anywhere else looks around.
+ * Everything keeps clear of the notch and the home bar.
+ */
+body.is-touch
+{
+    touch-action: none;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+}
+
+body.is-touch .name-screen__input
+{
+    -webkit-user-select: text;
+    user-select: text;
+}
+
+/* Keyboard-only bits: the keys list, and the prompt (the action button says it instead). */
+body.is-touch .controls,
+body.is-touch .prompt
+{
+    display: none;
+}
+
+.touch
+{
+    --edge: 1.4rem;
+    --left: calc(env(safe-area-inset-left) + var(--edge));
+    --right: calc(env(safe-area-inset-right) + var(--edge));
+    --bottom: calc(env(safe-area-inset-bottom) + var(--edge));
+    position: fixed;
+    inset: 0;
+    touch-action: none;
+}
+
+/* Only while playing: not behind the name or paused screens. */
+.touch:not(.is-playing),
+body.is-intro .touch,
+body.is-busted .touch,
+body.is-portfolio .touch
+{
+    display: none;
+}
+
+.touch__look
+{
+    position: absolute;
+    inset: 0;
+}
+
+.touch__stick
+{
+    position: absolute;
+    left: var(--left);
+    bottom: var(--bottom);
+    width: 8.5rem;
+    height: 8.5rem;
+    border: 2px solid rgba(255, 255, 255, 0.3);
+    border-radius: 50%;
+    background: rgba(8, 20, 30, 0.35);
+}
+
+.touch__knob
+{
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 3.6rem;
+    height: 3.6rem;
+    margin: -1.8rem 0 0 -1.8rem;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.45);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+    pointer-events: none;
+}
+
+.touch__stick.is-down .touch__knob
+{
+    background: rgba(255, 255, 255, 0.7);
+}
+
+.touch__button,
+.touch__pause
+{
+    position: absolute;
+    padding: 0;
+    border: 2px solid rgba(255, 255, 255, 0.35);
+    border-radius: 50%;
+    background: rgba(8, 20, 30, 0.45);
+    color: #f2f6f8;
+    font: 600 0.95rem "Inter", "Segoe UI", system-ui, sans-serif;
+    letter-spacing: 0.02em;
+    touch-action: none;
+}
+
+.touch__button.is-down
+{
+    background: rgba(255, 255, 255, 0.3);
+    border-color: rgba(255, 255, 255, 0.7);
+}
+
+/* Jump on foot, fly while riding: the big one, under the right thumb. */
+.touch__walk,
+.touch__ride[data-touch-key="Space"]
+{
+    right: var(--right);
+    bottom: var(--bottom);
+    width: 5.5rem;
+    height: 5.5rem;
+}
+
+.touch__ride[data-touch-key="ShiftLeft"]
+{
+    right: calc(var(--right) + 6.5rem);
+    bottom: var(--bottom);
+    width: 4rem;
+    height: 4rem;
+}
+
+.touch__ride[data-touch-key="KeyV"]
+{
+    right: calc(var(--right) + 1rem);
+    bottom: calc(var(--bottom) + 6.5rem);
+    width: 3.5rem;
+    height: 3.5rem;
+    font-size: 0.8rem;
+}
+
+/* Only while there is something to do: enter, mount, dismount, leave. */
+.touch__button--action
+{
+    display: none;
+    right: var(--right);
+    bottom: calc(var(--bottom) + 11rem);
+    min-width: 6rem;
+    height: 3rem;
+    padding: 0 1.2em;
+    border-radius: 999px;
+    border-color: rgba(255, 224, 138, 0.7);
+    color: #ffe08a;
+}
+
+.touch__button--action.is-visible
+{
+    display: block;
+}
+
+.touch__pause
+{
+    top: calc(env(safe-area-inset-top) + 1rem);
+    right: var(--right);
+    width: 2.8rem;
+    height: 2.8rem;
+}
+
+/* Two bars. */
+.touch__pause::before,
+.touch__pause::after
+{
+    content: "";
+    position: absolute;
+    top: 30%;
+    width: 0.3rem;
+    height: 40%;
+    border-radius: 1px;
+    background: currentColor;
+}
+
+.touch__pause::before { left: 36%; }
+.touch__pause::after { right: 36%; }
+
+/* Each set of buttons only in its own mode; none at all in the dive. */
+.touch:not([data-mode="walking"]) .touch__walk,
+.touch:not([data-mode="riding"]) .touch__ride,
+.touch[data-mode="none"] .touch__stick,
+.touch[data-mode="none"] .touch__button--action
+{
+    display: none;
+}
+
+/* The paused screen's view and invert buttons stand in for the V and I keys. */
+.start__settings
+{
+    display: none;
+}
+
+body.is-touch .start__settings
+{
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+    justify-content: center;
+    margin-top: 0.4rem;
+    font-size: 0.7em;
+}
+
+body.is-touch .start__settings button
+{
+    margin-top: 0.6rem;
+    padding: 0.6em 1.4em;
+}
+
+/* A phone on its side is short: shrink the start screens to fit. */
+@media (max-height: 500px)
+{
+    .start__panel
+    {
+        padding: 1rem;
+    }
+
+    .start__panel h1
+    {
+        margin-bottom: 0.4rem;
+        font-size: clamp(2.6rem, 16vh, 4.5rem);
+    }
+
+    .start__panel button
+    {
+        margin-top: 0.8rem;
+    }
+
+    .lap-time
+    {
+        top: 3.2rem;
+        font-size: 1.8rem;
+    }
+
+    .course
+    {
+        top: 0.8rem;
+    }
+}
+
+/* Landscape only on touch. Upright, the game pauses behind this. */
+.rotate
+{
+    display: none;
+}
+
+@media (orientation: portrait)
+{
+    body.is-touch .rotate
+    {
+        position: fixed;
+        inset: 0;
+        z-index: 40;
+        display: grid;
+        place-items: center;
+        padding: 2rem;
+        background: #000;
+        color: #e10600;
+        font-family: "Neon", sans-serif;
+        font-size: clamp(2.2rem, 10vw, 3.5rem);
+        text-align: center;
+        text-shadow: 0 0 0.12em rgba(225, 6, 0, 0.85), 0 0 0.45em rgba(225, 6, 0, 0.45);
     }
 }
