@@ -14,6 +14,8 @@
 </head>
 <body>
     <canvas class="webgl"></canvas>
+    <!-- Black between the dive and the portfolio. Its opacity is set from Game. -->
+    <div class="dive-fade" data-dive-fade></div>
 
     <div class="ui">
         <div class="crosshair" data-crosshair></div>
@@ -42,7 +44,7 @@
             </ul>
             <ul data-controls-ride class="is-inactive">
                 <li><kbd>A</kbd><kbd>D</kbd><span>Steer</span></li>
-                <li><kbd>W</kbd><kbd>S</kbd><span data-aim-label>Aim down / up</span></li>
+                <li><kbd>W</kbd><kbd>S</kbd><span data-aim-label>Aim up / down</span></li>
                 <li><kbd>Shift</kbd><span>Fly faster</span></li>
                 <li><kbd>Space</kbd><span>Fly forward</span></li>
                 <li><kbd>E</kbd><span>Dismount</span></li>
@@ -62,7 +64,7 @@
         <div class="touch__buttons">
             <button type="button" class="touch__button touch__button--action" data-touch-key="KeyE" data-touch-action></button>
             <button type="button" class="touch__button touch__button--small touch__ride" data-touch-key="KeyV">view</button>
-            <button type="button" class="touch__button touch__button--small touch__ride" data-touch-key="ShiftLeft" data-touch-toggle>boost</button>
+            <button type="button" class="touch__button touch__button--small touch__ride" data-touch-key="ShiftLeft" data-touch-toggle>sprint</button>
             <button type="button" class="touch__button touch__ride" data-touch-key="Space">fly</button>
             <button type="button" class="touch__button touch__walk" data-touch-key="Space">jump</button>
         </div>

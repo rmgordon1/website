@@ -43,6 +43,10 @@ const SUB_VIEW_OFFSET = new THREE.Vector3(18, 11, 22)
 const PLUNGE_CAMERA_Y = -50
 /** Seconds the re-entry fire burns before the portfolio takes over (or is waited for). */
 const FIRE_SECONDS = 1
+/** Once the portfolio is ready: the camera holds still and the screen goes black over this long. */
+const DIVE_FADE_SECONDS = 1.2
+/** Then the black lifts off the portfolio over this long. */
+const PORTFOLIO_FADE_IN_SECONDS = 0.6
 const PLUNGE_SIDE = new THREE.Vector3(22, 0, 10)
 
 /**
@@ -92,7 +96,7 @@ export class Game
         this.elapsed = 0
         this.state = 'walking'
         this.helmView = false
-        /** While riding, W raises the nose and S lowers it. */
+        /** While riding, W lowers the nose and S raises it (off: W raises it). */
         this.invertPitch = false
 
         // Every loader reports to three's default manager. Busy from its
@@ -162,6 +166,9 @@ export class Game
         this.portfolioReady = false
         /** Set once the portfolio has taken over the tab. */
         this.departed = false
+        /** Seconds into the fade to black before the handover. Null until it starts. */
+        this.diveFadeTime = null
+        this.diveFade = document.querySelector('[data-dive-fade]')
 
         this.chaseYaw = 0
         this.chasePitch = 0.1
@@ -845,7 +852,7 @@ export class Game
         const aim = this.input.axis('KeyW', 'KeyS')
         const controls = {
             throttle: this.input.isHeld('Space') ? 1 : 0,
-            pitch: this.invertPitch ? -aim : aim,
+            pitch: this.invertPitch ? aim : -aim,
             steer: this.input.axis('KeyA', 'KeyD'),
             boost: this.input.isHeld('ShiftLeft') || this.input.isHeld('ShiftRight')
         }
@@ -878,19 +885,33 @@ export class Game
 
     /** The boat has been boarded. She seals and sinks; the view stays on her. */
     /**
-     * The dive plays until the re-entry fire has burned for FIRE_SECONDS, then
-     * the portfolio, loading out of sight since boarding, takes over the tab. If it is not ready
-     * yet, the dive carries on with "loading..." over it until it is.
+     * The dive plays until the re-entry fire has burned for FIRE_SECONDS. Then,
+     * once the portfolio (loading out of sight since boarding) is ready, the
+     * camera holds still, the screen fades to black, and the portfolio takes
+     * over the tab. If it is not ready yet, the dive carries on with
+     * "loading..." over it until it is.
      */
     #updateDiving(delta)
     {
         this.elephant.update(delta, this.elapsed, this.idleControls)
 
         if (this.castle.reentryHeat > 0) this.fireTime += delta
-        if (this.fireTime >= FIRE_SECONDS && !this.departed)
+        if (this.fireTime >= FIRE_SECONDS && !this.departed && this.diveFadeTime === null)
         {
-            if (this.portfolioReady) this.#handOverToPortfolio()
+            if (this.portfolioReady)
+            {
+                this.diveFadeTime = 0
+                document.body.classList.remove('is-dive-loading')
+            }
             else document.body.classList.add('is-dive-loading')
+        }
+
+        if (this.diveFadeTime !== null && !this.departed)
+        {
+            this.diveFadeTime += delta
+            const black = Math.min(1, this.diveFadeTime / DIVE_FADE_SECONDS)
+            this.diveFade.style.opacity = black
+            if (black >= 1) this.#handOverToPortfolio()
         }
 
         this.hud.setPrompt(null)
@@ -1094,6 +1115,9 @@ export class Game
     /** Overhead for the first three seconds, then a cut under the cloud that tracks the fall. */
     #updateSubCamera(delta)
     {
+        // Fading out to the portfolio: the camera stays where it is and watches her go.
+        if (this.diveFadeTime !== null) return
+
         const focus = this.castle.submarinePoint(this.scratchB)
 
         if (this.castle.plunging)
@@ -1210,6 +1234,10 @@ export class Game
         this.portfolio.reveal()
         document.body.classList.remove('is-dive-loading')
         document.body.classList.add('is-portfolio')
+
+        // The black, now over the portfolio, lifts off it.
+        this.diveFade.style.transition = `opacity ${PORTFOLIO_FADE_IN_SECONDS}s`
+        this.diveFade.style.opacity = 0
 
         // Not from inside this frame's tick: let it finish, then shut down.
         requestAnimationFrame(() =>

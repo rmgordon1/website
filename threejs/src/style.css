@@ -453,6 +453,20 @@ body.is-dive-loading .loading
 }
 
 /* The portfolio has taken over the tab (its iframe is in front). Nothing of the game stays. */
+/*
+ * The dive fades to black over the scene, and once the portfolio is in front
+ * (z-index 1000), the black lifts off it. Above the frame for that reason.
+ */
+.dive-fade
+{
+    position: fixed;
+    inset: 0;
+    z-index: 1001;
+    background: #000;
+    opacity: 0;
+    pointer-events: none;
+}
+
 body.is-portfolio canvas.webgl,
 body.is-portfolio .ui,
 body.is-portfolio .start,

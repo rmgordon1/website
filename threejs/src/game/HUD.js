@@ -267,7 +267,7 @@ export class HUD
         if (inverted === this.pitchInverted) return
 
         this.pitchInverted = inverted
-        this.aimLabel.textContent = inverted ? 'Aim up / down' : 'Aim down / up'
+        this.aimLabel.textContent = inverted ? 'Aim down / up' : 'Aim up / down'
         this.invertLabel.textContent = inverted ? 'Invert up / down · on' : 'Invert up / down'
         this.invertToggle.textContent = inverted ? 'invert: on' : 'invert: off'
     }
