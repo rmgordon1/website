@@ -221,23 +221,6 @@ function solidMaterial(material, cache)
     return cache.get(material)
 }
 
-/**
- * The puffs drawn from the front only, and without shadows landing on them:
- * the bank covers a lot of screen in see-through layers, and each side and
- * each shadow lookup is paid on every layer. A copy, so the castles' clouds
- * keep theirs. Flying inside a puff, it vanishes rather than fogging the view.
- */
-let bankMaterial = null
-function cloudBankMaterial(material)
-{
-    if (!bankMaterial)
-    {
-        bankMaterial = material.clone()
-        bankMaterial.side = THREE.FrontSide
-    }
-    return bankMaterial
-}
-
 /** The meshes under a model's root, with their transforms relative to it. */
 function modelParts(gltf)
 {
@@ -339,7 +322,7 @@ export class Boundary
                 variants.forEach(({ geometry, material }, variant) =>
                 {
                     const sections = this.layout.walls.filter((_, index) => index % variants.length === variant)
-                    const mesh = new THREE.InstancedMesh(geometry, cloudBankMaterial(material), sections.length)
+                    const mesh = new THREE.InstancedMesh(geometry, material, sections.length)
                     const matrix = new THREE.Matrix4()
                     const rotation = new THREE.Quaternion()
                     const up = new THREE.Vector3(0, 1, 0)

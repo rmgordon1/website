@@ -4,8 +4,9 @@
  *
  * - the joystick (bottom left, fixed) is WASD, part way when pushed part
  *   way; pushed to the edge on foot it also holds Shift (sprint)
- * - the look stick (bottom right, fixed) turns the view for as long as it
- *   is held off centre, faster the further it is pushed
+ * - the look stick (bottom right, fixed, on foot only) turns the view for
+ *   as long as it is held off centre, faster the further it is pushed.
+ *   Riding has the one stick, and fly and boost take that corner
  * - a drag anywhere else on the screen is the mouse (look around)
  * - each button holds a key: jump / fly (Space), view (V), and the action
  *   button (E), which only shows while the game offers something to do,
@@ -81,6 +82,8 @@ export class TouchControls
         if (mode !== 'walking') this.input.releaseVirtual(SPRINT_KEY)
         // A boost left on shouldn't still be on next ride.
         if (mode !== 'riding') this.#releaseToggles()
+        // The look stick is on foot only, so it can't stay held into a ride.
+        if (mode !== 'walking') this.#centreLookStick()
     }
 
     /**

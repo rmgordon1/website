@@ -405,7 +405,12 @@ function mergePuffs(base, puffs, corners, keep, kept)
 let puffPromise = null
 const cloudPromises = new Map()
 
-/** The puff's geometry and material, downloaded once. */
+/**
+ * The puff's geometry and material, downloaded once. Every cloud shares the
+ * material, drawn from the front only: a cloud covers a lot of screen in
+ * see-through layers, and the export's double-sided setting paid for each
+ * layer twice. Flying inside a puff, it vanishes rather than fogging the view.
+ */
 function loadPuff()
 {
     if (!puffPromise)
@@ -418,6 +423,7 @@ function loadPuff()
                 if (!found && child.isMesh) found = child
             })
             if (!found) throw new Error('cloud.glb has no mesh')
+            found.material.side = THREE.FrontSide
             return { geometry: found.geometry, material: found.material }
         })
     }
@@ -451,9 +457,10 @@ export class Cloud
     {
         this.mesh = new THREE.Mesh(geometry, material)
         this.mesh.name = 'cloud'
-        // Translucent: a solid shadow from it would stamp hard shapes on the bricks.
+        // Translucent: a solid shadow from it would stamp hard shapes on the
+        // bricks. Nor does it take shadows: each lookup is paid on every layer.
         this.mesh.castShadow = false
-        this.mesh.receiveShadow = true
+        this.mesh.receiveShadow = false
 
         /** Moves the whole cloud. Child of the castle root, so it is in export units. */
         this.group = new THREE.Group()

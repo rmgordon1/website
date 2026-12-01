@@ -597,7 +597,7 @@ body.is-portfolio .touch
     background: rgba(8, 20, 30, 0.35);
 }
 
-/* The look stick: the move stick's twin, under the right thumb. */
+/* The look stick: the move stick's twin, under the right thumb. On foot only. */
 .touch__stick--look
 {
     left: auto;
@@ -717,9 +717,21 @@ body.is-portfolio .touch
 .touch:not([data-mode="walking"]) .touch__walk,
 .touch:not([data-mode="riding"]) .touch__ride,
 .touch[data-mode="none"] .touch__stick,
-.touch[data-mode="none"] .touch__button--action
+.touch[data-mode="none"] .touch__button--action,
+.touch:not([data-mode="walking"]) .touch__stick--look
 {
     display: none;
+}
+
+/* Riding has one stick, so fly and boost take the look stick's corner. */
+.touch[data-mode="riding"] .touch__ride[data-touch-key="Space"]
+{
+    right: calc(var(--right) + 1.5rem);
+}
+
+.touch[data-mode="riding"] .touch__ride[data-touch-key="ShiftLeft"]
+{
+    right: calc(var(--right) + 8rem);
 }
 
 /* The paused screen's view and invert buttons stand in for the V and I keys. */
