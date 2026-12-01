@@ -9,22 +9,14 @@ const PARTICLE_COUNT = 360
 const GLOW_COUNT = 72
 const SPAWN_RATE = 240
 
-const GREEN_FLAME = {
-    hot: new THREE.Color(0.82, 1.00, 0.72),
-    mid: new THREE.Color(0.20, 0.95, 0.32),
-    body: new THREE.Color(0.04, 0.48, 0.10),
-    tail: new THREE.Color(0.01, 0.14, 0.03),
-    ember: new THREE.Color(0.12, 0.82, 0.22),
-    core: new THREE.Color(0.70, 1.00, 0.62)
-}
-
+/** Red flame with orange highlights. */
 const RED_FLAME = {
-    hot: new THREE.Color(1.00, 0.90, 0.70),
-    mid: new THREE.Color(1.00, 0.24, 0.06),
-    body: new THREE.Color(0.72, 0.04, 0.02),
-    tail: new THREE.Color(0.22, 0.01, 0.01),
-    ember: new THREE.Color(0.95, 0.16, 0.04),
-    core: new THREE.Color(1.00, 0.78, 0.45)
+    hot: new THREE.Color(1.00, 0.62, 0.12),
+    mid: new THREE.Color(1.00, 0.30, 0.04),
+    body: new THREE.Color(0.72, 0.05, 0.02),
+    tail: new THREE.Color(0.20, 0.01, 0.00),
+    ember: new THREE.Color(0.90, 0.12, 0.03),
+    core: new THREE.Color(1.00, 0.50, 0.10)
 }
 
 const flameGLSL = /* glsl */`
@@ -130,19 +122,24 @@ function bandPoint(centerX, centerY, radius, angle, target)
 export class RingFire
 {
     /**
-     * @param {{ centerX: number, centerY: number, inner: number, outer: number }} band
-     *   The gold annulus in file units. Flames spawn between inner and outer.
+     * @param {{ centerX: number, centerY: number, bands: { inner: number, outer: number }[], pointScale?: number }} options
+     *   The gold annuli in file units. Flames spawn between each band's inner
+     *   and outer radius, spread over the bands by their width.
+     *   `pointScale` grows the sprites for a hoop drawn larger than the rest.
      */
-    constructor({ centerX, centerY, inner, outer })
+    constructor({ centerX, centerY, bands, pointScale = 1 })
     {
+        this.pointScale = pointScale
         this.centerX = centerX
         this.centerY = centerY
-        this.inner = inner
-        this.outer = outer
+        this.bands = bands
+        this.bandWidth = bands.reduce((sum, band) => sum + Math.abs(band.outer - band.inner), 0)
+        // Each band gets the same flame as one ordinary hoop.
+        this.density = bands.length
+        this.count = PARTICLE_COUNT * this.density
         this.group = new THREE.Group()
-        this.red = false
 
-        this.particles = Array.from({ length: PARTICLE_COUNT }, () => ({
+        this.particles = Array.from({ length: this.count }, () => ({
             position: new THREE.Vector3(),
             velocity: new THREE.Vector3(),
             age: 0,
@@ -157,15 +154,15 @@ export class RingFire
 
         this.#buildParticles()
         this.#buildGlow()
-        this.#apply(GREEN_FLAME)
+        this.#apply(RED_FLAME)
     }
 
     #buildParticles()
     {
         const geometry = new THREE.BufferGeometry()
-        geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(PARTICLE_COUNT * 3), 3))
-        geometry.setAttribute('aProgress', new THREE.BufferAttribute(new Float32Array(PARTICLE_COUNT).fill(1), 1))
-        geometry.setAttribute('aSize', new THREE.BufferAttribute(new Float32Array(PARTICLE_COUNT).fill(2.4), 1))
+        geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.count * 3), 3))
+        geometry.setAttribute('aProgress', new THREE.BufferAttribute(new Float32Array(this.count).fill(1), 1))
+        geometry.setAttribute('aSize', new THREE.BufferAttribute(new Float32Array(this.count).fill(2.4), 1))
 
         for (const name of ['position', 'aProgress', 'aSize'])
         {
@@ -176,7 +173,7 @@ export class RingFire
             vertexShader: particleVertexShader,
             fragmentShader: particleFragmentShader,
             uniforms: {
-                uSizeScale: { value: 600 },
+                uSizeScale: { value: 600 * this.pointScale },
                 uHot: { value: new THREE.Color() },
                 uMid: { value: new THREE.Color() },
                 uBody: { value: new THREE.Color() },
@@ -197,13 +194,15 @@ export class RingFire
     #buildGlow()
     {
         const geometry = new THREE.BufferGeometry()
-        const positions = new Float32Array(GLOW_COUNT * 3)
+        const count = GLOW_COUNT * this.bands.length
+        const positions = new Float32Array(count * 3)
         const point = new THREE.Vector3()
-        const radius = (this.inner + this.outer) * 0.5
 
-        for (let index = 0; index < GLOW_COUNT; index++)
+        for (let index = 0; index < count; index++)
         {
-            const angle = (index / GLOW_COUNT) * Math.PI * 2
+            const band = this.bands[Math.floor(index / GLOW_COUNT)]
+            const radius = (band.inner + band.outer) * 0.5
+            const angle = ((index % GLOW_COUNT) / GLOW_COUNT) * Math.PI * 2
             bandPoint(this.centerX, this.centerY, radius, angle, point)
             point.z = 0
             positions[index * 3] = point.x
@@ -217,7 +216,7 @@ export class RingFire
             vertexShader: glowVertexShader,
             fragmentShader: glowFragmentShader,
             uniforms: {
-                uSizeScale: { value: 600 },
+                uSizeScale: { value: 600 * this.pointScale },
                 uIntensity: { value: 0 },
                 uEmber: { value: new THREE.Color() },
                 uCore: { value: new THREE.Color() }
@@ -243,18 +242,9 @@ export class RingFire
         this.glowMaterial.uniforms.uCore.value.copy(palette.core)
     }
 
-    /** Red once this hoop has been flown through. Otherwise the lap's green. */
-    setRed(red)
-    {
-        if (red === this.red) return
-
-        this.red = red
-        this.#apply(red ? RED_FLAME : GREEN_FLAME)
-    }
-
     setViewport(drawingBufferHeight, fovDegrees)
     {
-        const scale = (drawingBufferHeight * 0.5) / Math.tan(THREE.MathUtils.degToRad(fovDegrees) * 0.5)
+        const scale = this.pointScale * (drawingBufferHeight * 0.5) / Math.tan(THREE.MathUtils.degToRad(fovDegrees) * 0.5)
         this.material.uniforms.uSizeScale.value = scale
         this.glowMaterial.uniforms.uSizeScale.value = scale
     }
@@ -309,7 +299,8 @@ export class RingFire
     #place(particle)
     {
         const angle = Math.random() * Math.PI * 2
-        const radius = THREE.MathUtils.lerp(this.inner, this.outer, Math.random())
+        const band = this.#pickBand()
+        const radius = THREE.MathUtils.lerp(band.inner, band.outer, Math.random())
         bandPoint(this.centerX, this.centerY, radius, angle, particle.position)
 
         const outwardX = Math.cos(angle)
@@ -326,6 +317,18 @@ export class RingFire
         particle.alive = true
     }
 
+    /** A band at random, weighted by width so the flame is even across them. */
+    #pickBand()
+    {
+        let pick = Math.random() * this.bandWidth
+        for (const band of this.bands)
+        {
+            pick -= Math.abs(band.outer - band.inner)
+            if (pick <= 0) return band
+        }
+        return this.bands[this.bands.length - 1]
+    }
+
     #seed()
     {
         for (const particle of this.particles) this.#place(particle)
@@ -333,13 +336,13 @@ export class RingFire
 
     #spawn(delta)
     {
-        this.spawnDebt += SPAWN_RATE * delta
+        this.spawnDebt += SPAWN_RATE * this.density * delta
 
         while (this.spawnDebt >= 1)
         {
             this.spawnDebt -= 1
             const particle = this.particles[this.cursor]
-            this.cursor = (this.cursor + 1) % PARTICLE_COUNT
+            this.cursor = (this.cursor + 1) % this.count
             this.#place(particle)
         }
     }
@@ -351,7 +354,7 @@ export class RingFire
         const size = this.points.geometry.attributes.aSize
         const damping = Math.exp(-1.6 * delta)
 
-        for (let index = 0; index < PARTICLE_COUNT; index++)
+        for (let index = 0; index < this.count; index++)
         {
             const particle = this.particles[index]
 

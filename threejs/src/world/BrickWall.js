@@ -39,8 +39,27 @@ const _away = new THREE.Vector3()
 const _axis = new THREE.Vector3()
 const _half = new THREE.Vector3()
 const _dummy = new THREE.Object3D()
-const _halfTurned = new THREE.Vector3()
-const _turnedMatrix = new THREE.Matrix4()
+const _brickMatrix = new THREE.Matrix4()
+const _basis = new THREE.Matrix4()
+
+/**
+ * Single stones in the castles' 128px stone_wall texture, which brick.glb
+ * now uses: the top-left pixel of each, in texture pixels. Every stone is
+ * STONE_PIXELS across and high, mortar excluded. Measured from the image:
+ * its courses are 8px (7 of stone, 1 of mortar), and only single-width
+ * stones from courses with clear joints are listed, so none spans a joint.
+ * A few run off the right edge; the texture repeats, so they wrap.
+ */
+const CASTLE_STONES = [
+    [69, 8], [16, 16], [32, 16], [6, 24], [22, 24], [38, 24], [54, 24], [70, 24],
+    [86, 24], [102, 24], [118, 24], [6, 40], [54, 40], [70, 40], [86, 40], [102, 40],
+    [118, 40], [16, 48], [96, 48], [112, 48], [0, 48], [54, 56], [70, 56], [86, 56],
+    [102, 56], [118, 56], [6, 72], [54, 72], [102, 72], [118, 72], [16, 80], [32, 80],
+    [48, 80], [64, 80], [5, 104], [21, 104], [37, 104], [53, 104], [48, 112], [64, 112],
+    [112, 112], [0, 112], [6, 120], [22, 120], [70, 120], [86, 120], [102, 120], [118, 120]
+]
+const STONE_PIXELS = { width: 15, height: 7 }
+const STONE_TEXTURE_PIXELS = 128
 
 /** A brick laid along X instead of Z: a quarter turn about Y. */
 const QUARTER_TURN = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2)
@@ -55,6 +74,8 @@ function plainBrick()
     const geometry = new THREE.BoxGeometry(BRICK.width, BRICK.height, BRICK.length)
     const uv = geometry.attributes.uv
     const uv1 = new Float32Array(uv.count * 2)
+    // Each face 0 to 1 both ways, U along the brick's length: for one stone per brick.
+    const faceUv = new Float32Array(uv.count * 2)
 
     for (let index = 0; index < uv.count; index++)
     {
@@ -66,9 +87,12 @@ function plainBrick()
         if (face === 1) [u, v] = [v, u]
         uv1[index * 2] = u
         uv1[index * 2 + 1] = v * 0.3
+        faceUv[index * 2] = u
+        faceUv[index * 2 + 1] = v
     }
 
     geometry.setAttribute('uv1', new THREE.BufferAttribute(uv1, 2))
+    geometry.setAttribute('uvFace', new THREE.BufferAttribute(faceUv, 2))
     return geometry
 }
 
@@ -81,6 +105,53 @@ function halfExtents(matrix, hx, hy, hz, target)
         Math.abs(e[1]) * hx + Math.abs(e[5]) * hy + Math.abs(e[9]) * hz,
         Math.abs(e[2]) * hx + Math.abs(e[6]) * hy + Math.abs(e[10]) * hz
     )
+}
+
+/**
+ * A whole castle stone on every face of each plain brick, instead of the
+ * same patch of the texture on all of them. Which stone, and whether it is
+ * mirrored, comes from the instance's `aStone`: (left, top, flip) in UV.
+ * Patches `material` in place, after whatever it already does (the rain).
+ */
+function oneStonePerBrick(material)
+{
+    const before = material.onBeforeCompile
+    const beforeKey = material.customProgramCacheKey
+
+    material.onBeforeCompile = (shader, renderer) =>
+    {
+        before.call(material, shader, renderer)
+        shader.vertexShader = shader.vertexShader
+            .replace('#include <common>', '#include <common>\nattribute vec2 uvFace;\nattribute vec3 aStone;')
+            .replace('#include <uv_vertex>', `#include <uv_vertex>
+#ifdef USE_MAP
+{
+    vec2 across = vec2(aStone.z > 0.5 ? 1.0 - uvFace.x : uvFace.x, uvFace.y);
+    vMapUv = aStone.xy + across * vec2(${(STONE_PIXELS.width / STONE_TEXTURE_PIXELS).toFixed(6)}, ${(STONE_PIXELS.height / STONE_TEXTURE_PIXELS).toFixed(6)});
+}
+#endif`)
+    }
+    material.customProgramCacheKey = () => `${beforeKey.call(material)}|one-stone`
+    return material
+}
+
+/** A stone for every brick, picked by index so the ball looks the same each visit. */
+function stoneAttribute(count)
+{
+    const data = new Float32Array(count * 3)
+
+    for (let index = 0; index < count; index++)
+    {
+        // A cheap integer hash: neighbours get unrelated stones.
+        let h = Math.imul(index + 1, 2654435761) >>> 0
+        h = Math.imul(h ^ (h >>> 15), 2246822519) >>> 0
+        const [x, y] = CASTLE_STONES[h % CASTLE_STONES.length]
+        data[index * 3] = x / STONE_TEXTURE_PIXELS
+        data[index * 3 + 1] = y / STONE_TEXTURE_PIXELS
+        data[index * 3 + 2] = (h >>> 8) & 1
+    }
+
+    return new THREE.InstancedBufferAttribute(data, 3)
 }
 
 /** One slot per brick in the authored wall. */
@@ -170,6 +241,63 @@ export function cubeSlots(half)
 }
 
 /**
+ * A hollow ball of bricks, `radius` metres from its centre to the middle of
+ * the shell. Courses run round it like lines of latitude, in running bond:
+ * every other course is turned half a brick. Each course is stretched by
+ * the hair it takes for a whole number of them to reach pole to pole, and
+ * the bricks in a course are cut to the same length so it closes. The two
+ * poles are each capped with a pair of bricks lying flat.
+ */
+export function sphereSlots(radius)
+{
+    const slots = []
+    const courses = Math.max(3, Math.round((Math.PI * radius) / BRICK.height))
+    const step = Math.PI / courses
+    const stretch = (step * radius) / BRICK.height
+    const normal = new THREE.Vector3()
+    const up = new THREE.Vector3()
+    const along = new THREE.Vector3()
+
+    // A brick's own x is its depth (out from the centre), y its height, z its length.
+    const lay = (position, scale) => ({
+        position,
+        quaternion: new THREE.Quaternion().setFromRotationMatrix(_basis.makeBasis(normal, up, along)),
+        scale
+    })
+
+    for (const side of [-1, 1])
+    {
+        normal.set(0, side, 0)
+        up.set(1, 0, 0)
+        along.crossVectors(normal, up)
+        for (const shift of [-0.5, 0.5])
+            slots.push(lay(new THREE.Vector3(shift * BRICK.height, side * radius, 0), new THREE.Vector3(1, 1, 1)))
+    }
+
+    for (let course = 1; course < courses - 1; course++)
+    {
+        const latitude = -Math.PI / 2 + step * (course + 0.5)
+        const ring = radius * Math.cos(latitude)
+        const count = Math.max(3, Math.round((2 * Math.PI * ring) / BRICK.length))
+        const length = (2 * Math.PI * ring) / count
+        const offset = course % 2 === 0 ? 0 : 0.5
+
+        for (let index = 0; index < count; index++)
+        {
+            const longitude = ((index + offset) / count) * Math.PI * 2
+            const sinLat = Math.sin(latitude)
+            const cosLat = Math.cos(latitude)
+            normal.set(cosLat * Math.sin(longitude), sinLat, cosLat * Math.cos(longitude))
+            up.set(-sinLat * Math.sin(longitude), cosLat, -sinLat * Math.cos(longitude))
+            along.crossVectors(normal, up)
+            slots.push(lay(normal.clone().multiplyScalar(radius), new THREE.Vector3(1, stretch, length / BRICK.length)))
+        }
+    }
+
+    return slots
+}
+
+/**
  * The running-bond wall, one instanced brick. She flies through it. A brick
  * she hits takes her speed along the line from her chest through that brick,
  * spins a little, and drifts. Friction bleeds the speed off, and then the
@@ -179,17 +307,24 @@ export class BrickWall
 {
     /**
      * `slots` defaults to the authored wall. A slot is either a position, or
-     * `{ position, turned, length }` / `{ position, turned, scale }`: turned
-     * lays it along X, length cuts it short, and scale sizes it in its own
-     * frame (see cubeSlots). `matrixInside`, for a cube, is the half size
-     * given to cubeSlots: the faces looking into the cube show Matrix rain.
-     * `matrixMessage` is written in it across the inside of the +Z wall.
+     * `{ position, turned, length }` / `{ position, turned, scale }` /
+     * `{ position, quaternion, scale }`: turned lays it along X, quaternion
+     * turns it any way at all, length cuts it short, and scale sizes it in
+     * its own frame (see cubeSlots and sphereSlots). `matrixInside`, for a
+     * cube or ball, is the half size or radius given to cubeSlots or
+     * sphereSlots: the faces looking into it show Matrix rain, and
+     * `matrixRound` says it is a ball. `matrixMessage` is written in the
+     * rain on the inside of the +Z wall. `oneStone` gives every brick a
+     * single stone of the castles' texture, picked at random, instead of the
+     * same patch on all of them. It needs plain bricks (`detailed: false`).
      */
     constructor({
         loadModel = true,
         slots = brickSlots(),
         matrixInside = null,
+        matrixRound = false,
         matrixMessage = null,
+        oneStone = false,
         detailed = true,
         castShadow = true
     } = {})
@@ -202,25 +337,35 @@ export class BrickWall
         this.detailed = detailed
         this.group = new THREE.Group()
         this.matrixInside = matrixInside
+        this.matrixRound = matrixRound
         this.matrixMessage = matrixMessage
+        this.oneStone = oneStone && !detailed
         const laid = slots.map((slot) => slot.isVector3 ? { position: slot } : slot)
         this.slots = laid.map((slot) => slot.position)
-        this.bricks = laid.map(({ position, turned = false, length = BRICK.length, scale = null }) => ({
-            position: position.clone(),
-            turned,
-            /** Along its own length, 1 for a whole brick. Cut bricks finish a course. */
-            scale: scale ? scale.clone() : new THREE.Vector3(1, 1, length / BRICK.length),
-            base: turned ? QUARTER_TURN.clone() : new THREE.Quaternion(),
-            quaternion: turned ? QUARTER_TURN.clone() : new THREE.Quaternion(),
-            velocity: new THREE.Vector3(),
-            axis: new THREE.Vector3(0, 1, 0),
-            spin: 0,
-            angle: 0,
-            loose: false,
-            struck: false,
-            age: 0,
-            alive: true
-        }))
+        this.bricks = laid.map(({ position, turned = false, length = BRICK.length, scale = null, quaternion = null }) =>
+        {
+            const base = quaternion ? quaternion.clone() : turned ? QUARTER_TURN.clone() : new THREE.Quaternion()
+            const baseMatrix = new THREE.Matrix4().makeRotationFromQuaternion(base)
+            return {
+                position: position.clone(),
+                /** Its resting turn, as a matrix, for the hit test. */
+                baseMatrix,
+                /** Half its whole-brick size along the wall's own axes, at rest. Neighbours overlap within these. */
+                extent: halfExtents(baseMatrix, BRICK.width * 0.5, BRICK.height * 0.5, BRICK.length * 0.5, new THREE.Vector3()),
+                /** Along its own length, 1 for a whole brick. Cut bricks finish a course. */
+                scale: scale ? scale.clone() : new THREE.Vector3(1, 1, length / BRICK.length),
+                base,
+                quaternion: base.clone(),
+                velocity: new THREE.Vector3(),
+                axis: new THREE.Vector3(0, 1, 0),
+                spin: 0,
+                angle: 0,
+                loose: false,
+                struck: false,
+                age: 0,
+                alive: true
+            }
+        })
 
         this.mesh = new THREE.InstancedMesh(
             plainBrick(),
@@ -230,10 +375,11 @@ export class BrickWall
         if (matrixInside !== null)
         {
             const plain = this.mesh.material
-            this.mesh.material = withMatrixInside(plain, matrixInside, matrixMessage)
+            this.mesh.material = withMatrixInside(plain, matrixInside, matrixMessage, matrixRound)
             plain.dispose()
             driveMatrixClock(this.mesh)
         }
+        if (this.oneStone) this.mesh.geometry.setAttribute('aStone', stoneAttribute(this.bricks.length))
         this.mesh.castShadow = castShadow
         this.mesh.receiveShadow = true
         // Loose bricks leave the wall. A fixed bound would hide them.
@@ -335,7 +481,13 @@ export class BrickWall
             this.mesh.material.dispose()
             this.mesh.material = this.matrixInside === null
                 ? source.material
-                : withMatrixInside(source.material, this.matrixInside, this.matrixMessage)
+                : withMatrixInside(source.material, this.matrixInside, this.matrixMessage, this.matrixRound)
+            if (this.oneStone)
+            {
+                // Its own copy when it is the file's material, which other walls may share.
+                if (this.mesh.material === source.material) this.mesh.material = source.material.clone()
+                oneStonePerBrick(this.mesh.material)
+            }
         }, undefined, (error) =>
         {
             console.warn('Brick model failed to load; keeping the block.', error)
@@ -354,9 +506,6 @@ export class BrickWall
         const hx = BRICK.width * 0.5
         const hy = BRICK.height * 0.5
         const hz = BRICK.length * 0.5
-        halfExtents(_matrix, hx, hy, hz, _half)
-        _turnedMatrix.copy(_matrix).multiply(new THREE.Matrix4().makeRotationFromQuaternion(QUARTER_TURN))
-        halfExtents(_turnedMatrix, hx, hy, hz, _halfTurned)
 
         _body.set(0, ELEPHANT.back * 0.5, 0)
         elephant.group.localToWorld(_body)
@@ -373,7 +522,9 @@ export class BrickWall
             const world = _point.clone()
             elephant.group.worldToLocal(_point)
 
-            if (!this.#insideBody(_point, brick.turned ? _halfTurned : _half)) continue
+            // The brick's size along her own axes, however it is turned.
+            halfExtents(_brickMatrix.multiplyMatrices(_matrix, brick.baseMatrix), hx, hy, hz, _half)
+            if (!this.#insideBody(_point, _half)) continue
 
             _away.copy(world).sub(_body)
             if (_away.lengthSq() < 1e-8) _away.copy(elephant.forward)
@@ -417,13 +568,13 @@ export class BrickWall
             {
                 if (other.loose || !other.alive) continue
 
-                // A turned brick is long in X. Overlap is half of each one's span.
-                const spanX = ((loose.turned ? BRICK.length : BRICK.width) + (other.turned ? BRICK.length : BRICK.width)) * 0.5
-                const spanZ = ((loose.turned ? BRICK.width : BRICK.length) + (other.turned ? BRICK.width : BRICK.length)) * 0.5
+                // Each brick's resting size along the wall's axes. Overlap is the two halves together.
                 const dx = Math.abs(loose.position.x - other.position.x)
                 const dy = Math.abs(loose.position.y - other.position.y)
                 const dz = Math.abs(loose.position.z - other.position.z)
-                if (dx >= spanX || dy >= BRICK.height || dz >= spanZ) continue
+                if (dx >= loose.extent.x + other.extent.x
+                    || dy >= loose.extent.y + other.extent.y
+                    || dz >= loose.extent.z + other.extent.z) continue
 
                 other.velocity.copy(loose.velocity).multiplyScalar(0.4)
                 other.axis.copy(loose.axis)

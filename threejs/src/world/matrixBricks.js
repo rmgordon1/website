@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 
 /**
- * Matrix rain on the inside of a brick box. The brick material is patched so
+ * Matrix rain on the inside of a brick box or ball. The brick material is patched so
  * any face that looks in toward the box's centre, on the inner shell, draws
  * green glyphs falling down a black screen instead of brick. The outside is
  * untouched. The rain is laid out in the box's own space, so the columns run
@@ -143,6 +143,7 @@ const VERTEX_BODY = /* glsl */`
 const FRAGMENT_HEAD = /* glsl */`
 uniform float uMatrixTime;
 uniform float uMatrixHalf;
+uniform float uMatrixRound;
 uniform sampler2D uMatrixGlyphs;
 uniform sampler2D uMatrixMessage;
 uniform float uMatrixMessageOn;
@@ -161,7 +162,14 @@ vec3 matrixRain(vec3 p, vec3 n)
     vec3 a = abs(n);
     vec2 uv;
     float face;
-    if (a.y > a.x && a.y > a.z)
+    if (uMatrixRound > 0.5)
+    {
+        // A ball: one screen wrapped round it, columns by longitude, falling
+        // straight down. The front half (toward +Z) counts as the message wall.
+        uv = vec2(-atan(p.x, p.z) * uMatrixHalf, p.y);
+        face = p.z > 0.0 ? 3.0 : 2.0;
+    }
+    else if (a.y > a.x && a.y > a.z)
     {
         uv = vec2(p.x, -p.z * sign(n.y));
         face = n.y > 0.0 ? 4.0 : 5.0;
@@ -243,10 +251,11 @@ const FRAGMENT_EARLY = /* glsl */`
 
 /**
  * A copy of `material` that shows the rain on a box's inner faces. `half` is
- * the box's centre-to-brick-centre distance, as given to cubeSlots. A
- * `message` is written across the inside of the +Z wall.
+ * the box's centre-to-brick-centre distance, as given to cubeSlots, or with
+ * `round`, a ball's radius as given to sphereSlots. A `message` is written
+ * across the inside of the +Z wall.
  */
-export function withMatrixInside(material, half, message = null)
+export function withMatrixInside(material, half, message = null, round = false)
 {
     const patched = material.clone()
     const glyphs = matrixGlyphs()
@@ -259,6 +268,7 @@ export function withMatrixInside(material, half, message = null)
     {
         shader.uniforms.uMatrixTime = matrixClock
         shader.uniforms.uMatrixHalf = { value: half }
+        shader.uniforms.uMatrixRound = { value: round ? 1 : 0 }
         shader.uniforms.uMatrixGlyphs = { value: glyphs }
         shader.uniforms.uMatrixMessage = { value: words ? words.texture : glyphs }
         shader.uniforms.uMatrixMessageOn = { value: words ? 1 : 0 }

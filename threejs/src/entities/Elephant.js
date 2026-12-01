@@ -23,14 +23,19 @@ const MAX_ALTITUDE = 80
 const GAIT_START = 0.25
 const GAIT_FULL = 1.1
 
-/** Travel speed at which the run clip plays at its authored rate. */
-const RUN_REFERENCE_SPEED = 7
+/**
+ * Travel speed at which the run clip plays at its authored rate. Above it
+ * the clip speeds up in proportion, with no cap short of a full boost: about
+ * 2.2x at cruise (FLY_SPEED) and 3.6x sprinting (BOOST_SPEED), so a boost
+ * shows in her legs as well as her speed.
+ */
+const RUN_REFERENCE_SPEED = 9
+const RUN_MAX_RATE = BOOST_SPEED / RUN_REFERENCE_SPEED
 
 /** How close to the ground she must be before the rider can step off. */
 const DISMOUNT_HEIGHT = 2.6
 /** Hovering this far above a platform still counts as standing on it. */
 const DISMOUNT_DROP = 12
-const DISMOUNT_SPEED = 1.3
 
 /**
  * A deck this close above her feet still catches a dive. Anything higher is
@@ -729,7 +734,7 @@ export class Elephant
         this.gait.idle.setEffectiveWeight(1 - runWeight)
         this.gait.run.setEffectiveTimeScale(
             Math.abs(speed) > GAIT_START
-                ? THREE.MathUtils.clamp(speed / RUN_REFERENCE_SPEED, -1.6, 1.6)
+                ? THREE.MathUtils.clamp(speed / RUN_REFERENCE_SPEED, -RUN_MAX_RATE, RUN_MAX_RATE)
                 : 1
         )
         this.gait.mixer.update(delta)
@@ -773,14 +778,13 @@ export class Elephant
     }
 
     /**
-     * A spot beside her, once she is slow and near the ground.
+     * A spot beside her, whenever she is near the ground, moving or not:
+     * stepping off stops her (halt or park), so the rider need not wait.
      * In the air there is nowhere to step, so this returns null.
      * The returned vector is reused on the next call.
      */
     dismountSpot()
     {
-        if (Math.abs(this.forwardSpeed) > DISMOUNT_SPEED) return null
-
         return this.#dismountOnFloor()
     }
 

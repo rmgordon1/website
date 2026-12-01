@@ -4,7 +4,7 @@ import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js'
 import { ReentryFire } from './ReentryFire.js'
 import { assetUrl } from '../config.js'
 import { loadCloud } from './Cloud.js'
-import { LeaderboardText } from './LeaderboardText.js'
+import { LEADERBOARD_ROWS, LeaderboardText } from './LeaderboardText.js'
 import { simplifyByClustering } from './simplifyByClustering.js'
 
 /** The outer castles. Served out of static/. */
@@ -158,6 +158,18 @@ const LEADERBOARD = {
     halfHeight: 1.384,
     depth: 0.293
 }
+
+/**
+ * Two boards, one each side of the drawbridge: places 1 to 5 on the left as
+ * seen from the courtyard, 6 to 10 mirrored onto the right (local -X).
+ */
+const LEADERBOARD_BOARDS = [
+    { x: LEADERBOARD.x, firstRank: 1 },
+    { x: -LEADERBOARD.x, firstRank: 1 + LEADERBOARD_ROWS }
+]
+
+/** How many of the best laps the boards show between them. */
+export const LEADERBOARD_LAPS = LEADERBOARD_BOARDS.length * LEADERBOARD_ROWS
 
 /**
  * Door bearing of the starting castle. Local +Z is the door, and this turns
@@ -998,7 +1010,7 @@ function loadSubmarine()
 
 let leaderboardPromise = null
 
-/** The board, centred on its own origin and placed by LEADERBOARD. */
+/** The board, centred on its own origin and placed by LEADERBOARD (the first of LEADERBOARD_BOARDS). */
 function loadLeaderboard()
 {
     if (!leaderboardPromise)
@@ -1026,16 +1038,16 @@ function loadLeaderboard()
     return leaderboardPromise
 }
 
-/** Keeps the player from walking into the board, in the castle's local metres. */
-function leaderboardWall()
+/** Keeps the player from walking into a board centred on `x` (export units), in the castle's local metres. */
+function leaderboardWall(x)
 {
     const halfX = LEADERBOARD.halfWidth * LEADERBOARD.scale * SCALE
     const backZ = (LEADERBOARD.z + 0.086 * LEADERBOARD.scale) * SCALE
     const frontZ = backZ - LEADERBOARD.depth * LEADERBOARD.scale * SCALE
     const top = (LEADERBOARD.y + LEADERBOARD.halfHeight * LEADERBOARD.scale) * SCALE
     return new THREE.Box3(
-        new THREE.Vector3(LEADERBOARD.x * SCALE - halfX, MAIN_DECK_Y - 0.4, frontZ - 0.2),
-        new THREE.Vector3(LEADERBOARD.x * SCALE + halfX, top, backZ)
+        new THREE.Vector3(x * SCALE - halfX, MAIN_DECK_Y - 0.4, frontZ - 0.2),
+        new THREE.Vector3(x * SCALE + halfX, top, backZ)
     )
 }
 
@@ -1524,10 +1536,10 @@ export class Castle
             this.platforms = [...mainCourtBoxes(), ...mainStairBoxes(), mainDoorBox()]
             this.walls = [...mainLipWalls(), ...mainPlatformWalls()]
             this.hoop = null
-            /** The board inside the gate wall. Null until it has arrived. */
-            this.leaderboard = null
-            /** The laps written on it. Null until the board has arrived. */
-            this.leaderboardText = null
+            /** The boards inside the gate wall. Empty until they have arrived. */
+            this.leaderboards = []
+            /** The laps written on each board, in LEADERBOARD_BOARDS order. Empty until they have arrived. */
+            this.leaderboardTexts = []
             /** The laps to write, kept for whichever of board and laps arrives last. */
             this.leaderboardLaps = []
             /** Solid voxels the elephant cannot fly through. Filled in when the mesh arrives. */
@@ -1617,15 +1629,23 @@ export class Castle
 
                     // Same parent as the castle mesh, so it shares SCALE.
                     loadLeaderboard()
-                        .then((board) =>
+                        .then((template) =>
                         {
-                            model.add(board)
-                            this.leaderboard = board
-                            this.walls.push(leaderboardWall())
+                            // Copies made before any text goes on, sharing the meshes.
+                            const boards = LEADERBOARD_BOARDS.map((_, index) => index === 0 ? template : template.clone(true))
+                            LEADERBOARD_BOARDS.forEach(({ x, firstRank }, index) =>
+                            {
+                                const board = boards[index]
+                                board.position.x = x
+                                model.add(board)
+                                this.leaderboards.push(board)
+                                this.walls.push(leaderboardWall(x))
 
-                            this.leaderboardText = new LeaderboardText()
-                            this.leaderboardText.show(this.leaderboardLaps)
-                            board.add(this.leaderboardText.mesh)
+                                const text = new LeaderboardText(firstRank)
+                                board.add(text.mesh)
+                                this.leaderboardTexts.push(text)
+                            })
+                            this.#writeLeaderboards()
                         })
                         .catch((error) =>
                         {
@@ -1681,7 +1701,17 @@ export class Castle
     setLeaderboard(laps)
     {
         this.leaderboardLaps = laps
-        this.leaderboardText?.show(laps)
+        this.#writeLeaderboards()
+    }
+
+    /** Each board its own slice of the laps: 1 to 5, then 6 to 10. */
+    #writeLeaderboards()
+    {
+        this.leaderboardTexts.forEach((text, index) =>
+        {
+            const from = LEADERBOARD_BOARDS[index].firstRank - 1
+            text.show(this.leaderboardLaps.slice(from, from + LEADERBOARD_ROWS))
+        })
     }
 
     setViewport(height, fov)

@@ -54,3 +54,9 @@ api/data/
 
 # copied from node_modules/three by tools/copy-draco.mjs
 threejs/static/draco/
+
+# daily dev notes (/wrapup)
+devlog/
+
+# local Claude Code config/skills
+.claude/

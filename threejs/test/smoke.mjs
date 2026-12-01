@@ -8,17 +8,18 @@ import * as THREE from 'three'
 import { Elephant, ELEPHANT } from '../src/entities/Elephant.js'
 import { Castle, CASTLE, CASTLE_RING, CLOUD_LAYOUT, MAIN_YAW, DECK_Y, measureFlightVoxels, voxelSphereHits, voxelSweepSphere } from '../src/world/Castle.js'
 import { Cloud, buildCloudGeometry, placePuffs } from '../src/world/Cloud.js'
-import { HOOP_COUNT, HOOP_Z_JITTER, Racetrack, hoopPlacements, hoopPoint, paintFlag } from '../src/world/Racetrack.js'
+import { HOOP_COUNT, HOOP_Z_JITTER, Racetrack, START_HOOP, hoopPlacements, hoopPoint, paintFlag } from '../src/world/Racetrack.js'
 import { CHEATER_BURST, Confetti } from '../src/world/Confetti.js'
 import { LEADERBOARD_ROWS, leaderboardLines } from '../src/world/LeaderboardText.js'
 import { LAP_MIN_SECONDS } from '../src/game/PlayerName.js'
 import { formatLap } from '../src/game/HUD.js'
-import { BrickWall, brickSlots, BRICK } from '../src/world/BrickWall.js'
+import { BrickWall, brickSlots, sphereSlots, BRICK } from '../src/world/BrickWall.js'
 import { DockBeacons } from '../src/world/DockBeacons.js'
 import { Boundary, FOOT_Y, OUTPOST_TOP, PITCH, WALL_TOP, boundaryLayout } from '../src/world/Boundary.js'
 import { fitToEnvelope, solidifyTusks } from '../src/entities/elephantModel.js'
 import { EyeFire, PURPLE_FLAME } from '../src/entities/EyeFire.js'
 import { Player } from '../src/player/Player.js'
+import { shareFurnitureTextures } from '../src/world/Interior.js'
 
 let failures = 0
 let checks = 0
@@ -392,8 +393,9 @@ group('elephant behaviour', () =>
         Math.hypot(flank.x - parked.position.x, flank.z - parked.position.z) > 1.5)
 
     parked.forwardSpeed = 4
-    check('no dismount while she is moving', parked.dismountSpot() === null)
+    check('dismount is offered while she is moving', parked.dismountSpot() !== null)
     parked.halt()
+    check('stepping off stops her', parked.forwardSpeed === 0)
     const landing = parked.dismountSpot()
     check('dismount lands on the ground beside her',
         landing !== null && Math.abs(landing.y) < 1e-6 && Math.hypot(landing.x - parked.position.x, landing.z - parked.position.z) > 1,
@@ -597,10 +599,13 @@ group('elephant behaviour', () =>
     check('the camera sweep passes through the cloud', voxelSweepSphere(flightVoxels, 0, -12, 0, 0, -1, 0, 15, 0.3) === 15)
 
     const track = new Racetrack({ loadModel: false })
-    const gate = track.hoops.find((hoop) => hoop.y > 12 && hoop.y < 70)
+    // The start ring: the only one out (and solid) before a lap.
+    const gate = track.hoops[START_HOOP]
     const ring = track.colliders[gate.index]
     const along = (elephant) => elephant.position.clone().sub(gate.center).dot(gate.normal)
     const openAir = () => Number.NEGATIVE_INFINITY
+    // The same 5.4m run-up whatever the hoop's scale.
+    const runUp = -5.4 / gate.scale
     const flyRing = (fileX, fileY, fileZ, centerBody) =>
     {
         const start = hoopPoint(gate, fileX, fileY, fileZ)
@@ -695,18 +700,20 @@ group('elephant behaviour', () =>
         clothLocal.x >= box.min.x && clothLocal.x <= box.max.x
         && clothPoint.y >= box.min.y && clothPoint.y <= box.max.y
         && clothLocal.z >= box.min.z && clothLocal.z <= box.max.z))
+    const innerBand = flyRing(0, 14, runUp, true)
+    check('the start ring\'s inner band is solid', along(innerBand) < 0.4, along(innerBand).toFixed(2))
     check('the gold band is solid', 18 * gate.scale > ring.hoop.inner && 18 * gate.scale < ring.hoop.outer)
     check('the middle of the hoop is open', 0 < ring.hoop.inner)
-    check('most of the visible hole stays open', 15.5 * gate.scale < ring.hoop.inner)
-    const throughHoop = flyRing(0, 0, -12, true)
+    check('most of the visible hole stays open', (gate.bore - 0.5) * gate.scale < ring.hoop.inner)
+    const throughHoop = flyRing(0, 0, runUp, true)
     check('the elephant flies through the hoop', along(throughHoop) > 1, along(throughHoop).toFixed(2))
-    const throughTop = flyRing(0, 15, -12, true)
+    const throughTop = flyRing(0, gate.bore - 1.2, runUp, true)
     check('the top of the hoop is open', along(throughTop) > 1, along(throughTop).toFixed(2))
-    const throughWide = flyRing(9, 0, -12, true)
+    const throughWide = flyRing(9, 0, runUp, true)
     check('she can pass well off the centre of the hoop', along(throughWide) > 1, along(throughWide).toFixed(2))
-    const intoCloth = flyRing(0, -40, -12, false)
+    const intoCloth = flyRing(0, -40, runUp, false)
     check('the cloth stops the elephant', along(intoCloth) < 0.4, along(intoCloth).toFixed(2))
-    const intoBand = flyRing(0, 17.8, -12, true)
+    const intoBand = flyRing(0, 17.8, runUp, true)
     check('the gold band stops the elephant', along(intoBand) < 0.4, along(intoBand).toFixed(2))
 
     const pass = (track, index, forward = true) =>
@@ -719,10 +726,27 @@ group('elephant behaviour', () =>
         return track.sample(ahead)
     }
 
+    /** The start ring, then every other one in plan order. */
+    const lapOrder = [START_HOOP, ...track.hoops.map((hoop) => hoop.index).filter((index) => index !== START_HOOP)]
+
+    const hidden = new Racetrack({ loadModel: false })
+    const early = pass(hidden, lapOrder[1])
+    check('before a lap only the start ring is out, and only it counts',
+        START_HOOP >= 0 && early === null && hidden.found === 0
+            && hidden.pivots.every((pivot, index) => pivot.visible === (index === START_HOOP))
+            && hidden.colliders.every((collider, index) => index === START_HOOP ? collider.walls.length > 0 && collider.hoop : collider.walls.length === 0 && !collider.hoop))
+    const opened = pass(hidden, START_HOOP)
+    check('flying the start ring starts the lap and brings out the rest',
+        opened?.started === true && opened.found === 1
+            && hidden.pivots.every((pivot) => pivot.visible)
+            && hidden.colliders.every((collider) => collider.walls.length > 0))
+    const twice = pass(hidden, START_HOOP)
+    check('the start ring stays out once flown, but counts once', twice === null && hidden.found === 1)
+
     const course = new Racetrack({ loadModel: false })
     let cleared = 0
     let finished = null
-    for (let index = 0; index < HOOP_COUNT; index++)
+    for (const index of lapOrder)
     {
         const hit = pass(course, index)
         if (hit?.index === index) cleared++
@@ -730,11 +754,11 @@ group('elephant behaviour', () =>
     }
     check('flying every ring clears the lap and resets the course',
         cleared === HOOP_COUNT && finished?.lap === true && course.laps === 1
-            && course.found === 0 && course.ignited === false && course.red.size === 0,
+            && course.found === 0 && course.ignited === false && course.cleared.size === 0,
         `${cleared}/${HOOP_COUNT}`)
 
     const shuffled = new Racetrack({ loadModel: false })
-    const order = [5, 12, 1, 0, 8, 3, 10, 6, 2, 11, 4, 9, 7]
+    const order = [START_HOOP, 5, 12, 1, 0, 8, 3, 10, 2, 11, 4, 9, 7]
     let anyOrder = true
     for (let step = 0; step < order.length; step++)
     {
@@ -748,37 +772,46 @@ group('elephant behaviour', () =>
         anyOrder && again?.found === 1 && again.started === true && shuffled.laps === 1)
 
     const repeat = new Racetrack({ loadModel: false })
+    pass(repeat, START_HOOP)
     pass(repeat, 2)
     const second = pass(repeat, 2)
-    check('a ring counts once per lap', second === null && repeat.found === 1)
+    check('a ring counts once per lap', second === null && repeat.found === 2)
+    check('the start ring is twice the size of the rest',
+        track.hoops.every((hoop) => hoop.scale === (hoop.index === START_HOOP ? 2 : 1) * track.hoops[0].scale)
+            && Math.abs(gate.passRadius - gate.bore * gate.scale * 0.98) < 1e-9)
+    check('a flown ring stays out and solid, unlit',
+        repeat.pivots.every((pivot) => pivot.visible)
+            && repeat.colliders[2].walls.length > 0 && !repeat.isLive(2))
 
     const abandoned = new Racetrack({ loadModel: false })
-    pass(abandoned, 2)
+    pass(abandoned, START_HOOP)
     pass(abandoned, 4)
     abandoned.update(0.05, 1)
     abandoned.abandon()
-    const resumed = pass(abandoned, 4)
+    const outAgain = abandoned.fires.every((fire) => fire.aliveCount() === 0)
+    const notYet = pass(abandoned, 4)
+    const resumed = pass(abandoned, START_HOOP)
     check('dismounting voids the lap',
         abandoned.laps === 0 && abandoned.found === 1 && abandoned.cleared.size === 1
-            && resumed?.started === true && resumed.found === 1
-            && abandoned.fires.every((fire) => fire.aliveCount() === 0))
+            && notYet === null && resumed?.started === true && resumed.found === 1 && outAgain)
 
     const missed = new Racetrack({ loadModel: false })
-    const wide = new THREE.Vector3(-missed.hoops[0].normal.z, 0, missed.hoops[0].normal.x)
-    missed.sample(missed.hoops[0].center.clone().addScaledVector(missed.hoops[0].normal, -4).addScaledVector(wide, 30))
-    const skim = missed.sample(missed.hoops[0].center.clone().addScaledVector(missed.hoops[0].normal, 4).addScaledVector(wide, 30))
+    const start = missed.hoops[START_HOOP]
+    const wide = new THREE.Vector3(-start.normal.z, 0, start.normal.x)
+    missed.sample(start.center.clone().addScaledVector(start.normal, -4).addScaledVector(wide, 30))
+    const skim = missed.sample(start.center.clone().addScaledVector(start.normal, 4).addScaledVector(wide, 30))
     check('missing the hole does not count', skim === null && missed.found === 0)
 
     const flames = new Racetrack({ loadModel: false })
     flames.update(0.2, 0)
-    const dark = !flames.ignited && flames.fires.every((fire) => fire.aliveCount() === 0)
-    pass(flames, 4)
+    const dark = !flames.ignited
+        && flames.fires.every((fire, index) => index === START_HOOP ? fire.aliveCount() > 0 : fire.aliveCount() === 0)
+    pass(flames, START_HOOP)
     flames.update(0.05, 1)
     const first = flames.ignited
-        && flames.red.size === 1
-        && flames.fires[4].red === true
-        && flames.fires[0].red === false
-        && flames.fires.every((fire) => fire.aliveCount() > 0)
+        && flames.fires[START_HOOP].burning === false
+        && flames.fires[0].burning === true
+        && flames.fires.every((fire, index) => index === START_HOOP || fire.aliveCount() > 0)
     const onTheMetal = flames.fires[0].particles.every((particle) =>
     {
         if (!particle.alive) return true
@@ -786,20 +819,33 @@ group('elephant behaviour', () =>
         return radius > 11.72
     })
     pass(flames, 1, false)
-    flames.update(0.05, 1)
-    check('the rings stay dark until the first pass', dark)
-    check('the first ring turns red and the rest catch green', first && onTheMetal)
-    check('the next ring turns red', flames.red.has(1) && flames.fires[1].red === true && flames.fires[4].red === true)
+    for (let step = 0; step < 60; step++) flames.update(1 / 60, 1 + step / 60)
+    check('only the start ring burns until the first pass', dark)
+    check('the first ring stays dark and the rest catch fire', first && onTheMetal)
+    check('the start ring burns on both bands', (() =>
+    {
+        const lit = new Racetrack({ loadModel: false })
+        lit.update(0.2, 0)
+        const radii = lit.fires[START_HOOP].particles
+            .filter((particle) => particle.alive)
+            .map((particle) => Math.hypot(particle.position.x, particle.position.y))
+        return radii.some((radius) => radius < 15.5) && radii.some((radius) => radius > 17)
+    })())
+    check('the next ring goes out, and the rest keep burning',
+        flames.fires[1].burning === false && flames.fires[1].aliveCount() === 0
+            && flames.fires[START_HOOP].aliveCount() === 0
+            && flames.fires[0].aliveCount() > 0)
 
     const clearedLap = new Racetrack({ loadModel: false })
-    for (let index = 0; index < HOOP_COUNT; index++)
+    for (const index of lapOrder)
     {
         pass(clearedLap, index)
         clearedLap.update(0.05, index)
     }
-    check('a finished lap puts the rings out',
+    check('a finished lap puts the rings out and away, and relights the start ring',
         clearedLap.laps === 1 && clearedLap.found === 0 && clearedLap.ignited === false
-            && clearedLap.fires.every((fire) => fire.aliveCount() === 0))
+            && clearedLap.fires.every((fire, index) => index === START_HOOP ? fire.aliveCount() > 0 : fire.aliveCount() === 0)
+            && clearedLap.pivots.every((pivot, index) => pivot.visible === (index === START_HOOP)))
 
     const confetti = new Confetti()
     confetti.burst(new THREE.Vector3(2, 5, -3))
@@ -1098,6 +1144,14 @@ group('flag stripes', () =>
     check('the centre stripe is a third colour', distinctCenter)
     check('each hoop keeps its own copy of the waving cloth', clothStillWaves)
     check('the hoops do not all fly the same flag', seen.size > 1)
+    const flags = painted
+        .filter((_, index) => index !== START_HOOP)
+        .map((ring) =>
+        {
+            const colors = ring.getObjectByName('Cube_002').geometry.attributes.color
+            return `${colors.getX(0)}-${colors.getX(1)}-${ring.getObjectByName('Cube_002_1').material.color.getHexString()}`
+        })
+    check('every hoop but the start ring flies its own flag', new Set(flags).size === HOOP_COUNT - 1)
 })
 
 group('dock beacons', () =>
@@ -1164,6 +1218,44 @@ group('brick wall', () =>
 
     for (let frame = 0; frame < 180; frame++) wall.update(1 / 60, elephant)
     check('loose bricks disappear once they have drifted', rising.alive === false)
+})
+
+group('brick ball', () =>
+{
+    const radius = 17
+    const slots = sphereSlots(radius)
+    const depth = new THREE.Vector3()
+    check('every brick sits on the shell', slots.every((slot) => Math.abs(slot.position.length() - radius) < 0.01))
+    check('every brick lies flat on the shell, depth pointing out', slots.every((slot) =>
+    {
+        depth.set(1, 0, 0).applyQuaternion(slot.quaternion)
+        return depth.dot(slot.position.clone().normalize()) > 0.999
+    }))
+    // Bricks in a course meet end to end: their lengths add up to the ring.
+    const equator = slots.filter((slot) => Math.abs(slot.position.y) < BRICK.height)
+    const ring = equator.reduce((sum, slot) => sum + slot.scale.z * BRICK.length, 0)
+    check('a course closes round the ball', Math.abs(ring - 2 * Math.PI * Math.hypot(equator[0].position.x, equator[0].position.z)) < 1e-6)
+    check('a few thousand bricks at most', slots.length > 1000 && slots.length < 4000, String(slots.length))
+
+    // She starts in the middle, flies out through the side.
+    const ball = new BrickWall({ loadModel: false, slots })
+    const elephant = new Elephant(new THREE.Vector3(0, -ELEPHANT.back * 0.5, 0), {
+        loadModel: false,
+        yaw: 0,
+        floor: () => Number.NEGATIVE_INFINITY,
+        castles: []
+    })
+    elephant.forwardSpeed = 20
+    const fly = { throttle: 1, pitch: 0, steer: 0, boost: false }
+    for (let frame = 0; frame < 90; frame++)
+    {
+        elephant.update(1 / 60, frame / 60, fly)
+        ball.update(1 / 60, elephant)
+    }
+    const behind = ball.bricks.find((brick) => brick.position.z < -radius * 0.9)
+    check('she breaks out of the ball', elephant.position.length() > radius + 2 && ball.looseCount() > 4,
+        `${elephant.position.length().toFixed(1)} m out, ${ball.looseCount()} loose`)
+    check('the far side stays whole', behind && !behind.loose)
 })
 
 group('cloud', () =>
@@ -1293,9 +1385,11 @@ group('Leaderboard and the cheater burst', () =>
 {
     const laps = Array.from({ length: 9 }, (_, index) => ({ name: `P${index}`, seconds: 25 + index * 7.25 }))
     const lines = leaderboardLines(laps)
-    check('the board holds six laps at most', LEADERBOARD_ROWS === 6 && lines.length === 6, String(lines.length))
+    check('the board holds five laps at most, under its title', LEADERBOARD_ROWS === 5 && lines.length === 5, String(lines.length))
     check('each strip reads rank, name, time', lines[0].rank === '1.' && lines[0].name === 'P0' && lines[0].time === '0:25.0'
-        && lines[5].rank === '6.' && lines[5].time === '1:01.2', JSON.stringify(lines[5]))
+        && lines[4].rank === '5.' && lines[4].time === '0:54.0', JSON.stringify(lines[4]))
+    const second = leaderboardLines(laps.slice(5, 10), 6)
+    check('the second board numbers from 6', second.length === 4 && second[0].rank === '6.' && second[0].name === 'P5' && second[3].rank === '9.', JSON.stringify(second[0]))
     check('fewer laps leave the rest blank', leaderboardLines(laps.slice(0, 2)).length === 2 && leaderboardLines(null).length === 0)
     check('junk from the server is skipped', leaderboardLines([{ name: 'A' }, null, { name: 'B', seconds: 30 }]).length === 1)
 
@@ -1313,6 +1407,37 @@ group('Leaderboard and the cheater burst', () =>
     check('it starts across her whole body', Math.max(...distances) <= 4 && Math.max(...distances) > 3, Math.max(...distances).toFixed(2))
     for (let step = 0; step < 60; step++) explosion.update(0.1)
     check('and is gone a few seconds later', explosion.aliveCount() === 0, String(explosion.aliveCount()))
+})
+
+group('Furniture shares one texture', () =>
+{
+    // Each furniture file loads its own copy of Textures.png.
+    const furniture = (texture) =>
+    {
+        const scene = new THREE.Group()
+        scene.add(new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial({ map: texture })))
+        scene.add(new THREE.Mesh(new THREE.BoxGeometry(), [new THREE.MeshStandardMaterial({ map: texture }), new THREE.MeshStandardMaterial()]))
+        return scene
+    }
+    const named = (name) => Object.assign(new THREE.Texture(), { name })
+    const shared = new Map()
+    const first = named('Textures')
+    const second = named('Textures')
+    let freed = false
+    second.addEventListener('dispose', () => { freed = true })
+    const sofa = furniture(first)
+    const lamp = furniture(second)
+    shareFurnitureTextures(sofa, shared)
+    shareFurnitureTextures(lamp, shared)
+    const maps = []
+    lamp.traverse((child) => { if (child.isMesh) for (const m of [child.material].flat()) if (m.map) maps.push(m.map) })
+    check('a later copy is swapped for the first', maps.length === 2 && maps.every((map) => map === first), String(maps.length))
+    check('and the copy is freed', freed)
+    check('the first model keeps its own', sofa.children[0].material.map === first)
+    const unnamed = new THREE.Texture()
+    const other = furniture(unnamed)
+    shareFurnitureTextures(other, shared)
+    check('an unnamed texture is left alone', other.children[0].material.map === unnamed)
 })
 
 console.log(`\n${checks - failures}/${checks} checks passed`)

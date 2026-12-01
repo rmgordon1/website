@@ -18,12 +18,13 @@ const ROOM_GROWTH = 2
 const FURNITURE_URL = assetUrl('/models/indoor_objects_collection/')
 
 /**
- * A sample of the furniture, in the room's local metres. The door is at
- * +Z on x = 0, the room runs to z = -7, and x spans about ±13. The strip in
- * front of the door is kept clear for the spawn. Yaw turns the piece about
- * its own centre, in radians.
+ * One furniture layout per triple castle, in CASTLE_RING order (north, then
+ * south), in the room's local metres. The door is at +Z on x = 0, the room
+ * runs to z = -7, and x spans about ±13. The strip in front of the door is
+ * kept clear for the spawn. Yaw turns the piece about its own centre, in
+ * radians; at 0 a piece faces +Z, toward the door.
  */
-const FURNITURE = [
+const NORTH_FURNITURE = [
     // Sitting room, left of the door
     { name: 'sofa_001', x: -7, z: -5.6, yaw: 0 },
     { name: 'coffee_table_001', x: -7, z: -3.6, yaw: 0 },
@@ -39,6 +40,27 @@ const FURNITURE = [
     // Back wall, facing the door
     { name: 'air_hockey_001', x: 0, z: -4.6, yaw: 0 }
 ]
+
+/** The same room the other way round: kitchen on the left, a TV lounge on the right. */
+const SOUTH_FURNITURE = [
+    // TV lounge, right of the door: the sofa faces the TV on the back wall
+    { name: 'tv_wall_001', x: 7, z: -6.3, yaw: 0 },
+    { name: 'coffee_table_001', x: 7, z: -4.4, yaw: 0 },
+    { name: 'sofa_001', x: 7, z: -2.6, yaw: Math.PI },
+    { name: 'lounge_chair_001', x: 9.4, z: -4.2, yaw: -Math.PI / 2 },
+    { name: 'lamp_001', x: 4.4, z: -6.2, yaw: 0 },
+    { name: 'flower_001', x: 3.2, z: 1.2, yaw: 0 },
+    // Kitchen, left of the door: the table against the back wall, the fridge on the side
+    { name: 'kitchen_table_001', x: -7, z: -5.2, yaw: 0 },
+    { name: 'kitchen_chair_001', x: -7.6, z: -4.3, yaw: Math.PI },
+    { name: 'kitchen_chair_001', x: -6.4, z: -4.3, yaw: Math.PI },
+    { name: 'fridge_001', x: -10.2, z: -2.5, yaw: Math.PI / 2 },
+    { name: 'coffee_machine_001', x: -3.2, z: 1.2, yaw: 0 },
+    // Air hockey turned side on, between the kitchen and the door
+    { name: 'air_hockey_001', x: -3.6, z: -1.2, yaw: Math.PI / 2 }
+]
+
+export const INTERIOR_LAYOUTS = [NORTH_FURNITURE, SOUTH_FURNITURE]
 
 /** The triple castles' pixelated stone, pulled out of triple_castle.glb. */
 const STONE_URL = assetUrl('/textures/stone_wall/')
@@ -58,6 +80,8 @@ const CELL = 0.4
  * landmark in the sky. The player is moved here and back.
  */
 const ORIGIN_X = 8000
+/** Each further room sits this far along Z from the one before. The shells are closed. */
+const ROOM_SPACING_Z = 200
 
 const _a = new THREE.Vector3()
 const _b = new THREE.Vector3()
@@ -157,8 +181,21 @@ function pixelateStone(shell, stone)
     }
 }
 
+/** Run once and share the promise, so every room uses the same download. */
+function once(load)
+{
+    let promise = null
+    return () => promise ??= load()
+}
+
+/** The room's file, fetched once. Each room clones its scene; geometry and materials are shared. */
+const loadRoom = once(() => createGLTFLoader().loadAsync(INTERIOR_URL))
+
+/** The four stone maps, fetched once for every room. */
+const loadStone = once(fetchStone)
+
 /** The four stone maps, set up the way the castles' glTF sampler has them. */
-async function loadStone()
+async function fetchStone()
 {
     const loader = new THREE.TextureLoader()
     const names = ['basecolor', 'normal', 'roughness', 'specular']
@@ -180,36 +217,87 @@ async function loadStone()
     return stone
 }
 
+/** Furniture models by name, each fetched once for every room. Null when one failed. */
+const furnitureModels = new Map()
+
+/** The pack's base-colour textures by name, so every model shares one GPU copy. */
+const furnitureTextures = new Map()
+
 /**
- * Load each model in FURNITURE once, and clone it for every placement. A
+ * Every model in the pack points at the same Textures.png, but each file is
+ * loaded on its own, so each would upload its own 1024² copy to the GPU. The
+ * first copy of a texture is kept; later ones are swapped for it and freed.
+ */
+export function shareFurnitureTextures(scene, shared = furnitureTextures)
+{
+    scene.traverse((child) =>
+    {
+        if (!child.isMesh) return
+
+        const materials = Array.isArray(child.material) ? child.material : [child.material]
+        for (const material of materials)
+        {
+            const map = material?.map
+            if (!map?.name) continue
+
+            const kept = shared.get(map.name)
+            if (!kept)
+            {
+                shared.set(map.name, map)
+                continue
+            }
+            if (kept === map) continue
+
+            material.map = kept
+            map.dispose()
+            map.image?.close?.()
+        }
+    })
+}
+
+function loadFurnitureModel(name)
+{
+    if (!furnitureModels.has(name))
+    {
+        furnitureModels.set(name, createGLTFLoader().loadAsync(`${FURNITURE_URL}${name}.glb`).then(
+            (gltf) =>
+            {
+                shareFurnitureTextures(gltf.scene)
+                gltf.scene.traverse((child) =>
+                {
+                    if (!child.isMesh) return
+                    child.castShadow = true
+                    child.receiveShadow = true
+                })
+                return gltf.scene
+            },
+            (error) =>
+            {
+                console.warn(`Furniture ${name} failed to load.`, error)
+                return null
+            }
+        ))
+    }
+
+    return furnitureModels.get(name)
+}
+
+/**
+ * Load each model in a layout once, and clone it for every placement. A
  * piece that fails is left out, and the room still opens.
  */
-async function loadFurniture()
+async function loadFurniture(layout)
 {
-    const loader = createGLTFLoader()
-    const names = [...new Set(FURNITURE.map((piece) => piece.name))]
+    const names = [...new Set(layout.map((piece) => piece.name))]
     const models = new Map()
 
     await Promise.all(names.map(async (name) =>
     {
-        try
-        {
-            const gltf = await loader.loadAsync(`${FURNITURE_URL}${name}.glb`)
-            gltf.scene.traverse((child) =>
-            {
-                if (!child.isMesh) return
-                child.castShadow = true
-                child.receiveShadow = true
-            })
-            models.set(name, gltf.scene)
-        }
-        catch (error)
-        {
-            console.warn(`Furniture ${name} failed to load.`, error)
-        }
+        const model = await loadFurnitureModel(name)
+        if (model) models.set(name, model)
     }))
 
-    return FURNITURE
+    return layout
         .filter((piece) => models.has(piece.name))
         .map((piece) => ({ ...piece, model: models.get(piece.name).clone() }))
 }
@@ -358,10 +446,16 @@ function measureRoom(root, space)
 
 export class Interior
 {
-    constructor()
+    /**
+     * @param {number} index Which triple castle this room is behind, in
+     *   CASTLE_RING order. Picks the furniture and where the room sits.
+     */
+    constructor(index = 0)
     {
+        this.index = index
+        this.layout = INTERIOR_LAYOUTS[index] ?? INTERIOR_LAYOUTS[0]
         this.group = new THREE.Group()
-        this.group.position.set(ORIGIN_X, 0, 0)
+        this.group.position.set(ORIGIN_X, 0, index * ROOM_SPACING_Z)
 
         /** Standable tops, in this group's local space. */
         this.platforms = []
@@ -440,15 +534,18 @@ export class Interior
         try
         {
             const [gltf, furniture, stone] = await Promise.all([
-                createGLTFLoader().loadAsync(INTERIOR_URL),
-                loadFurniture(),
+                loadRoom(),
+                loadFurniture(this.layout),
                 loadStone().catch((error) =>
                 {
                     console.warn('Interior stone failed to load. Keeping the file\'s own.', error)
                     return null
                 })
             ])
-            const root = gltf.scene
+            // A copy per room. Geometry and materials are shared, so the
+            // stone and the facing below are set on the same materials twice,
+            // to the same values.
+            const root = gltf.scene.clone()
 
             root.traverse((child) =>
             {
@@ -505,7 +602,7 @@ export class Interior
             this.#sealEdges()
 
             this.loaded = true
-            console.info(`interior: ${floors.length} floor pieces, ${walls.length} wall pieces`)
+            console.info(`interior ${this.index}: ${floors.length} floor pieces, ${walls.length} wall pieces`)
         }
         catch (error)
         {
@@ -514,7 +611,7 @@ export class Interior
     }
 
     /**
-     * Stand each piece on the floor where FURNITURE puts it. Anything taller
+     * Stand each piece on the floor where its layout puts it. Anything taller
      * than a step is a wall, so the visitor walks round it.
      */
     #furnish(pieces)
@@ -536,7 +633,7 @@ export class Interior
             if (box.max.y > 0.3) this.walls.push(box.clone())
         }
 
-        if (pieces.length) console.info(`interior: ${pieces.length} pieces of furniture`)
+        if (pieces.length) console.info(`interior ${this.index}: ${pieces.length} pieces of furniture`)
     }
 
     /** The doorway is the wooden leaf. Spawn further into the room than the trigger. */

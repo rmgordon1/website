@@ -4,8 +4,10 @@ import { RingFire } from './RingFire.js'
 import { TRICOLORS } from './tricolors.js'
 import { assetUrl } from '../config.js'
 
-/** The gold hoop and its flag. Served out of static/. */
+/** The gold hoop and its flag. Served from CloudFront. */
 const RING_URL = assetUrl('/models/ring.glb')
+/** The start ring: the same hoop, flying its own flag. */
+const START_RING_URL = assetUrl('/models/start_ring.glb')
 
 /**
  * The floor plan, in metres, with the main castle at the origin.
@@ -34,6 +36,13 @@ const HOOP_SPOTS = [
 export const HOOP_COUNT = HOOP_SPOTS.length
 
 /**
+ * The ring between the triple castles, where both loops cross. Before a lap
+ * it is the only hoop there is, burning; flying it starts the lap and the
+ * rest appear. It stays out for the whole lap, its fire going out once flown.
+ */
+export const START_HOOP = HOOP_SPOTS.findIndex((spot) => spot.x === -151 && spot.z === 0)
+
+/**
  * How far a hoop may rise or drop from the course altitude, in metres.
  * World Z is north-south on the plan. Up is Y.
  */
@@ -56,6 +65,9 @@ function heightShift(index)
  */
 const HOOP_SCALE = 0.45
 
+/** The start ring is about twice the size of the rest. */
+const START_HOOP_SCALE = HOOP_SCALE * 2
+
 /** World height of the opening's centre. A short climb off the court. */
 const HOOP_ALTITUDE = 11
 
@@ -69,6 +81,18 @@ const HOOP_CENTER_Y = 0
 const HOOP_INNER = 16.15
 const HOOP_OUTER = 19.25
 
+/**
+ * The start ring has a second, thinner band inside the first, from 12.85
+ * to 15.08, so its hole is narrower and both bands burn.
+ */
+const START_INNER = 12.7
+const START_BAND_INNER = 12.85
+const START_BAND_OUTER = 15.08
+
+/** The ordinary band, burning on its outer side (the flames drift outward). */
+const OUTER_FLAME = { inner: HOOP_INNER + 3.4, outer: HOOP_OUTER - 1.4 }
+const INNER_FLAME = { inner: START_BAND_INNER + 1.1, outer: START_BAND_OUTER - 0.2 }
+
 const _cross = new THREE.Vector3()
 
 /** One gate per oval on the floor plan. Local +Z is the hole. */
@@ -77,20 +101,25 @@ export function hoopPlacements()
     return HOOP_SPOTS.map((spot, index) =>
     {
         const yaw = spot.yaw
+        const start = index === START_HOOP
+        const scale = start ? START_HOOP_SCALE : HOOP_SCALE
+        /** The hole's radius in file units. */
+        const bore = start ? START_INNER : HOOP_INNER
         const placed = {
             index,
             x: spot.x,
-            y: HOOP_ALTITUDE - HOOP_CENTER_Y * HOOP_SCALE + heightShift(index),
+            y: HOOP_ALTITUDE - HOOP_CENTER_Y * scale + heightShift(index),
             z: spot.z,
             yaw,
-            scale: HOOP_SCALE
+            scale,
+            bore
         }
 
         return {
             ...placed,
             center: hoopPoint(placed, HOOP_CENTER_X, HOOP_CENTER_Y, 0),
             normal: new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)),
-            passRadius: HOOP_INNER * HOOP_SCALE * 0.98
+            passRadius: bore * scale * 0.98
         }
     })
 }
@@ -128,9 +157,9 @@ export function hoopColliders(hoops = hoopPlacements())
                 x: HOOP_CENTER_X * scale,
                 y: hoop.center.y,
                 z: 0,
-                inner: HOOP_INNER * scale,
+                inner: hoop.bore * scale,
                 outer: HOOP_OUTER * scale,
-                halfDepth: 1.4
+                halfDepth: 1.4 * scale / HOOP_SCALE
             },
             walls: [new THREE.Box3(
                 new THREE.Vector3(-7.1 * scale, hoop.y - 62.7 * scale, -3.2 * scale),
@@ -153,10 +182,14 @@ export function hoopColliders(hoops = hoopPlacements())
     })
 }
 
-/** One tricolour per hoop, cycling so neighbouring hoops differ. Returns [left, right, centre]. */
+/**
+ * One tricolour per hoop, skipping the start ring, which has its own flag.
+ * Returns [left, right, centre].
+ */
 function stripeColors(index)
 {
-    const [left, centre, right] = TRICOLORS[index % TRICOLORS.length].stripes
+    const slot = index > START_HOOP ? index - 1 : index
+    const [left, centre, right] = TRICOLORS[slot % TRICOLORS.length].stripes
     return [left, right, centre].map((hex) => new THREE.Color(hex))
 }
 
@@ -242,14 +275,14 @@ export class Racetrack
         /** How many of this lap are done. Stays full until the next ring. */
         this.found = 0
         this.laps = 0
-        /** Set once the first ring of a lap is flown. Every hoop then burns. */
+        /** Set once the first ring of a lap is flown. Every hoop not yet flown then burns. */
         this.ignited = false
-        /** Hoops already flown this lap. Their fire is red; the rest stay green. */
-        this.red = new Set()
         this.mixers = []
         this.gold = []
         this.pivots = []
         this.fires = []
+        /** Each collider's solid parts, kept while a hidden hoop goes without them. */
+        this.#solid = this.colliders.map(({ hoop, walls }) => ({ hoop, walls }))
         this.#previous = null
 
         for (const hoop of this.hoops)
@@ -262,8 +295,9 @@ export class Racetrack
             const fire = new RingFire({
                 centerX: HOOP_CENTER_X,
                 centerY: HOOP_CENTER_Y,
-                inner: HOOP_INNER + 3.4,
-                outer: HOOP_OUTER - 1.4
+                bands: hoop.index === START_HOOP ? [OUTER_FLAME, INNER_FLAME] : [OUTER_FLAME],
+                // Point sizes ignore the pivot's scale, so a bigger hoop gets bigger flames.
+                pointScale: hoop.scale / HOOP_SCALE
             })
             pivot.add(fire.group)
             this.group.add(pivot)
@@ -271,19 +305,51 @@ export class Racetrack
             this.fires.push(fire)
         }
 
+        this.#showHoops()
+
         if (loadModel) this.#load()
     }
 
     #previous = null
+    #solid
+
+    /**
+     * Whether a hoop is out on the course. The start ring always is. The
+     * rest come out once it is flown and stay out, unlit once flown, until
+     * the lap ends or is voided.
+     */
+    isShown(index)
+    {
+        if (index === START_HOOP) return true
+        return this.ignited
+    }
+
+    /** Out, and not yet flown this lap: it burns, and flying it counts. */
+    isLive(index)
+    {
+        return this.isShown(index) && !this.cleared.has(index)
+    }
+
+    /** Shows the hoops that are out and hides the rest. A hidden hoop is not solid either. */
+    #showHoops()
+    {
+        for (let index = 0; index < this.pivots.length; index++)
+        {
+            const shown = this.isShown(index)
+            this.pivots[index].visible = shown
+            this.colliders[index].hoop = shown ? this.#solid[index].hoop : null
+            this.colliders[index].walls = shown ? this.#solid[index].walls : []
+        }
+    }
 
     /** A dismount mid-lap. Progress is wiped and the fires go out, with no lap counted. */
     abandon()
     {
         this.found = 0
         this.cleared.clear()
-        this.red.clear()
         this.ignited = false
         for (const fire of this.fires) fire.extinguish()
+        this.#showHoops()
         this.resetApproach()
     }
 
@@ -308,7 +374,8 @@ export class Racetrack
         const hits = []
         for (const hoop of this.hoops)
         {
-            if (this.cleared.has(hoop.index)) continue
+            // Hidden hoops do not count: before a lap, only the start ring does.
+            if (!this.isLive(hoop.index)) continue
             if (this.#passed(point, hoop)) hits.push(hoop.index)
         }
 
@@ -316,18 +383,17 @@ export class Racetrack
         if (hits.length === 0) return null
 
         const started = this.cleared.size === 0
-        if (started) this.red.clear()
         this.ignited = true
-        for (const index of hits)
-        {
-            this.cleared.add(index)
-            this.red.add(index)
-        }
+        for (const index of hits) this.cleared.add(index)
 
         const completed = this.cleared.size
         const lap = completed === HOOP_COUNT
         if (lap) this.completeLap()
-        else this.found = completed
+        else
+        {
+            this.found = completed
+            this.#showHoops()
+        }
 
         return { index: hits[hits.length - 1], found: lap ? completed : this.found, started, lap, laps: this.laps }
     }
@@ -338,9 +404,9 @@ export class Racetrack
         this.laps += 1
         this.found = 0
         this.cleared.clear()
-        this.red.clear()
         this.ignited = false
         for (const fire of this.fires) fire.extinguish()
+        this.#showHoops()
     }
 
     /** True when the segment passes through this hoop's hole. */
@@ -361,7 +427,7 @@ export class Racetrack
         for (const fire of this.fires) fire.setViewport(height, fov)
     }
 
-    /** Advances the flags. After the first ring, every hoop burns. */
+    /** Advances the flags. Every hoop still to fly burns: the start ring alone, then the rest. */
     update(delta, time)
     {
         for (const mixer of this.mixers) mixer.update(delta)
@@ -375,8 +441,8 @@ export class Racetrack
 
         for (let index = 0; index < this.fires.length; index++)
         {
-            this.fires[index].setRed(this.red.has(index))
-            this.fires[index].update(delta, this.ignited)
+            // A hoop already flown this lap goes out but stays on the course.
+            this.fires[index].update(delta, this.isLive(index))
         }
     }
 
@@ -389,28 +455,42 @@ export class Racetrack
 
     #load()
     {
-        createGLTFLoader().loadAsync(RING_URL)
+        const loader = createGLTFLoader()
+
+        loader.loadAsync(RING_URL)
             .then((gltf) =>
             {
-                const clip = gltf.animations[0] ?? null
-
                 for (let index = 0; index < this.hoops.length; index++)
                 {
+                    if (index === START_HOOP) continue
                     const ring = gltf.scene.clone(true)
                     paintFlag(ring, index)
-                    this.pivots[index].add(ring)
-                    this.gold.push(goldMaterials(ring))
-
-                    if (!clip) continue
-
-                    const mixer = new THREE.AnimationMixer(ring)
-                    mixer.clipAction(clip).play()
-                    this.mixers.push(mixer)
+                    this.#mount(ring, index, gltf.animations[0])
                 }
             })
             .catch((error) =>
             {
                 console.warn('Racetrack hoops failed to load.', error)
             })
+
+        loader.loadAsync(START_RING_URL)
+            .then((gltf) => this.#mount(gltf.scene, START_HOOP, gltf.animations[0]))
+            .catch((error) =>
+            {
+                console.warn('Racetrack start ring failed to load.', error)
+            })
+    }
+
+    /** Hangs a loaded ring on its pivot, with its own gold and flag animation. */
+    #mount(ring, index, clip)
+    {
+        this.pivots[index].add(ring)
+        this.gold.push(goldMaterials(ring))
+
+        if (!clip) return
+
+        const mixer = new THREE.AnimationMixer(ring)
+        mixer.clipAction(clip).play()
+        this.mixers.push(mixer)
     }
 }

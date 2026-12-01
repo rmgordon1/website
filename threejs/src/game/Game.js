@@ -3,13 +3,12 @@ import { Input } from './Input.js'
 import { TouchControls } from './TouchControls.js'
 import { HUD } from './HUD.js'
 import { Environment } from '../world/Environment.js'
-import { Castle, CASTLE, CASTLE_RING, MAIN_YAW, voxelSweepSphere } from '../world/Castle.js'
+import { Castle, CASTLE, CASTLE_RING, LEADERBOARD_LAPS, MAIN_YAW, voxelSweepSphere } from '../world/Castle.js'
 import { Interior } from '../world/Interior.js'
-import { HOOP_COUNT, Racetrack } from '../world/Racetrack.js'
+import { HOOP_COUNT, Racetrack, START_HOOP } from '../world/Racetrack.js'
 import { Boundary } from '../world/Boundary.js'
 import { CHEATER_BURST, Confetti } from '../world/Confetti.js'
-import { LEADERBOARD_ROWS } from '../world/LeaderboardText.js'
-import { BrickWall, cubeSlots } from '../world/BrickWall.js'
+import { BrickWall, sphereSlots } from '../world/BrickWall.js'
 import { DockBeacons } from '../world/DockBeacons.js'
 import { Elephant, ELEPHANT } from '../entities/Elephant.js'
 import { Player } from '../player/Player.js'
@@ -71,10 +70,10 @@ const INTRO = {
 const INTRO_BLACK = new THREE.Color('#000000')
 
 /**
- * Centre to brick, in metres, of the box she starts in. The chase camera
- * rests 12.5 behind her and about 6 up, so this keeps it inside.
+ * Centre to brick, in metres, of the ball she starts in. The chase camera
+ * rests 12.5 behind her and 6 to 12 up as it tilts, so this keeps it inside.
  */
-const START_CUBE_HALF = 14.5
+const START_SPHERE_RADIUS = 17
 
 /**
  * While nothing moves, the sun's shadow map is redrawn this often, in seconds,
@@ -231,7 +230,7 @@ export class Game
             this.elephant.ready,
             this.castle.ready,
             ...this.outerCastles.map((castle) => castle.ready),
-            this.interior.ready
+            ...this.interiors.map((interior) => interior.ready)
         ]).finally(() => { this.intro.modelsReady = true })
     }
 
@@ -377,6 +376,9 @@ export class Game
     #endIntro()
     {
         this.elephant.park(this.intro.spot, this.intro.yaw)
+        // Parking empties her saddle. The page opens mounted, so put the
+        // rider back, or she holds the idle and hides the reins until a remount.
+        if (this.state === 'riding') this.elephant.occupied = true
         this.#placeIntroCamera(1)
         this.chaseInitialised = false
         this.intro.phase = 'done'
@@ -439,16 +441,19 @@ export class Game
         this.elephant.park(spot, yaw)
         this.#mountElephant()
 
-        // A brick box round her, wide enough that the chase camera starts
+        // A brick ball round her, wide enough that the chase camera starts
         // inside it too. She breaks out the same way she breaks the wall.
         this.startCube = new BrickWall({
-            slots: cubeSlots(START_CUBE_HALF),
-            matrixInside: START_CUBE_HALF,
+            slots: sphereSlots(START_SPHERE_RADIUS),
+            matrixInside: START_SPHERE_RADIUS,
+            matrixRound: true,
+            // A single castle stone per brick, so they are not all the same patch.
+            oneStone: true,
             // Thousands of bricks: plain boxes, and no shadow. The inside is
             // lit by the rain, so a shadow from the shell adds nothing.
             detailed: false,
             castShadow: false,
-            // On the wall she faces: the cube is turned to her yaw, so that is its +Z wall.
+            // On the wall she faces: the ball is turned to her yaw, so that is its +Z side.
             matrixMessage: 'welcome to thebertgordon.com'
         })
         const middle = this.scratchB.copy(spot)
@@ -497,8 +502,11 @@ export class Game
             return castle
         })
 
-        this.interior = new Interior()
-        this.scene.add(this.interior.group)
+        /** One room per triple castle, in the same order as outerCastles. */
+        this.interiors = this.outerCastles.map((castle, index) => new Interior(index))
+        for (const interior of this.interiors) this.scene.add(interior.group)
+        /** The room the player is in. Null outside. */
+        this.interior = null
         /** The castle whose door was used, while the player is in the room. */
         this.returnCastle = null
         /** The castle a fall outside puts the walker back on: wherever the elephant was left. */
@@ -568,7 +576,7 @@ export class Game
     }
 
     /** Places the debug menu can jump to. */
-    static DEBUG_PLACES = ['Courtyard', 'Elephant', 'Submarine hatch', 'North castle door', 'South castle door', 'Castle interior', 'Race start']
+    static DEBUG_PLACES = ['Courtyard', 'Elephant', 'Submarine hatch', 'North castle door', 'South castle door', 'North castle interior', 'South castle interior', 'Race start']
 
     /**
      * Debug menu: drop the player at one of DEBUG_PLACES. Returns a message
@@ -611,16 +619,20 @@ export class Game
             case 'North castle door':
             case 'South castle door':
             {
-                const castle = this.outerCastles.reduce((a, b) =>
-                    (place.startsWith('North') ? b.z < a.z : b.z > a.z) ? b : a)
+                const castle = this.#outerCastleAt(place.startsWith('North'))
                 yaw = castle.doorExit(target) + Math.PI
                 break
             }
 
-            case 'Castle interior':
-                if (!this.interior.loaded) return 'The interior is still loading.'
-                this.#enterInterior(this.outerCastles[0])
+            case 'North castle interior':
+            case 'South castle interior':
+            {
+                const castle = this.#outerCastleAt(place.startsWith('North'))
+                if (!this.#interiorFor(castle).loaded) return 'The interior is still loading.'
+                if (this.returnCastle) this.#leaveInterior()
+                this.#enterInterior(castle)
                 return null
+            }
 
             case 'Race start':
                 this.#debugToRaceStart()
@@ -664,6 +676,7 @@ export class Game
         if (this.returnCastle)
         {
             this.returnCastle = null
+            this.interior = null
             this.player.world.castles = this.outsideCastles
             this.#setOutsideSpawn(this.spawnCastle)
         }
@@ -680,11 +693,10 @@ export class Game
         this.player.applyToCamera(this.camera)
     }
 
-    /** Mounted, hovering a short run-up in front of the ring nearest the main castle. */
+    /** Mounted, hovering a short run-up in front of the start ring, the only one out before a lap. */
     #debugToRaceStart()
     {
-        const hoop = this.racetrack.hoops.reduce((a, b) =>
-            Math.hypot(b.x, b.z) < Math.hypot(a.x, a.z) ? b : a)
+        const hoop = this.racetrack.hoops[START_HOOP]
 
         // A hoop's hole runs along its local +Z; the elephant faces her local +Z too.
         const along = this.scratch.set(Math.sin(hoop.yaw), 0, Math.cos(hoop.yaw))
@@ -1002,7 +1014,7 @@ export class Game
     #refreshLeaderboard()
     {
         const request = this.leaderboardRequest = (this.leaderboardRequest ?? 0) + 1
-        fetchLeaderboard(LEADERBOARD_ROWS).then((laps) =>
+        fetchLeaderboard(LEADERBOARD_LAPS).then((laps) =>
         {
             if (laps && request === this.leaderboardRequest) this.castle.setLeaderboard(laps)
         })
@@ -1283,18 +1295,29 @@ export class Game
         if (this.returnCastle)
             return this.interior.atExit(this.player.position) ? 'exit' : null
 
-        if (!this.interior.loaded) return null
-
         for (const castle of this.outerCastles)
         {
-            if (castle.atDoor(this.player.position)) return castle
+            if (castle.atDoor(this.player.position) && this.#interiorFor(castle).loaded) return castle
         }
 
         return null
     }
 
+    /** The room behind this triple castle's door. */
+    #interiorFor(castle)
+    {
+        return this.interiors[this.outerCastles.indexOf(castle)]
+    }
+
+    /** The northern (smaller Z) or southern triple castle. */
+    #outerCastleAt(north)
+    {
+        return this.outerCastles.reduce((a, b) => (north ? b.z < a.z : b.z > a.z) ? b : a)
+    }
+
     #enterInterior(castle)
     {
+        this.interior = this.#interiorFor(castle)
         const spot = this.scratch
         const yaw = this.interior.entrancePoint(spot)
 
@@ -1318,6 +1341,7 @@ export class Game
         const yaw = castle.doorExit(spot)
 
         this.returnCastle = null
+        this.interior = null
         this.player.world.castles = this.outsideCastles
         this.player.position.copy(spot)
         this.player.velocityY = 0
