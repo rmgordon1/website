@@ -7,7 +7,8 @@ import { PORTFOLIO_URL } from '../config.js'
  * muted videos paused.
  *
  * `ready` resolves when the portfolio says so (see bert's GameHandoff): page
- * loaded, images decoded, every video able to play through. There is no cap.
+ * loaded, images decoded, every video able to play through or given up on.
+ * The game caps the wait as well (PORTFOLIO_WAIT_SECONDS).
  * `reveal()` then puts the frame in front of everything, already playing.
  */
 export function preloadPortfolio()

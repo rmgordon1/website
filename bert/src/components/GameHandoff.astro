@@ -4,7 +4,8 @@
  *
  * The game at / boards the submarine and loads this site in a hidden iframe
  * behind its canvas. Once everything here is ready to show (page loaded,
- * fonts in, images decoded, every video able to play through) this tells the
+ * fonts in, images decoded, every video able to play through, or a few seconds
+ * spent waiting on one) this tells the
  * game, and the game reveals the iframe in place of its canvas: no reload, so
  * the videos are already playing at the cutover.
  *
@@ -45,7 +46,14 @@
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   }
 
-  /** Resolves once the browser expects the video to play to the end without stalling. */
+  /**
+   * Longest to wait on one video. iOS Safari buffers little ahead and may never
+   * fire canplaythrough (and in Low Power Mode it does not autoplay at all), so
+   * without this an iPhone never left the game's "loading...".
+   */
+  const VIDEO_WAIT_MS = 4000;
+
+  /** Resolves once the browser expects the video to play to the end without stalling, or gives up. */
   function videoReady(video: HTMLVideoElement): Promise<void> {
     return new Promise((resolve) => {
       // No source, or a broken one, would never get there. Do not hold the game up for it.
@@ -55,6 +63,7 @@
       const done = () => resolve();
       video.addEventListener('canplaythrough', done, { once: true });
       video.addEventListener('error', done, { once: true });
+      setTimeout(done, VIDEO_WAIT_MS);
     });
   }
 </script>

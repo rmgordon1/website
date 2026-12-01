@@ -46,6 +46,12 @@ const FIRE_SECONDS = 1
 const DIVE_FADE_SECONDS = 1.2
 /** Then the black lifts off the portfolio over this long. */
 const PORTFOLIO_FADE_IN_SECONDS = 0.6
+/**
+ * Longest the dive waits on "loading..." for the portfolio to say it is
+ * ready, before handing over anyway with whatever has loaded. A phone may
+ * never report a video as ready (see bert's GameHandoff).
+ */
+const PORTFOLIO_WAIT_SECONDS = 8
 const PLUNGE_SIDE = new THREE.Vector3(22, 0, 10)
 
 /**
@@ -167,6 +173,8 @@ export class Game
         this.departed = false
         /** Seconds into the fade to black before the handover. Null until it starts. */
         this.diveFadeTime = null
+        /** Seconds the dive has waited on "loading..." for the portfolio. */
+        this.portfolioWait = 0
         this.diveFade = document.querySelector('[data-dive-fade]')
 
         this.chaseYaw = 0
@@ -911,12 +919,16 @@ export class Game
         if (this.castle.reentryHeat > 0) this.fireTime += delta
         if (this.fireTime >= FIRE_SECONDS && !this.departed && this.diveFadeTime === null)
         {
-            if (this.portfolioReady)
+            if (this.portfolioReady || this.portfolioWait >= PORTFOLIO_WAIT_SECONDS)
             {
                 this.diveFadeTime = 0
                 document.body.classList.remove('is-dive-loading')
             }
-            else document.body.classList.add('is-dive-loading')
+            else
+            {
+                this.portfolioWait += delta
+                document.body.classList.add('is-dive-loading')
+            }
         }
 
         if (this.diveFadeTime !== null && !this.departed)
