@@ -597,6 +597,13 @@ body.is-portfolio .touch
     background: rgba(8, 20, 30, 0.35);
 }
 
+/* The look stick: the move stick's twin, under the right thumb. */
+.touch__stick--look
+{
+    left: auto;
+    right: var(--right);
+}
+
 .touch__knob
 {
     position: absolute;
@@ -636,11 +643,11 @@ body.is-portfolio .touch
     border-color: rgba(255, 255, 255, 0.7);
 }
 
-/* Jump on foot, fly while riding: the big one, under the right thumb. */
+/* Jump on foot, fly while riding: the big one, just inside the look stick. */
 .touch__walk,
 .touch__ride[data-touch-key="Space"]
 {
-    right: var(--right);
+    right: calc(var(--right) + 9.5rem);
     bottom: var(--bottom);
     width: 5.5rem;
     height: 5.5rem;
@@ -648,7 +655,7 @@ body.is-portfolio .touch
 
 .touch__ride[data-touch-key="ShiftLeft"]
 {
-    right: calc(var(--right) + 6.5rem);
+    right: calc(var(--right) + 16rem);
     bottom: var(--bottom);
     width: 4rem;
     height: 4rem;
@@ -656,8 +663,8 @@ body.is-portfolio .touch
 
 .touch__ride[data-touch-key="KeyV"]
 {
-    right: calc(var(--right) + 1rem);
-    bottom: calc(var(--bottom) + 6.5rem);
+    right: calc(var(--right) + 2.5rem);
+    bottom: calc(var(--bottom) + 9.5rem);
     width: 3.5rem;
     height: 3.5rem;
     font-size: 0.8rem;
@@ -668,7 +675,7 @@ body.is-portfolio .touch
 {
     display: none;
     right: var(--right);
-    bottom: calc(var(--bottom) + 11rem);
+    bottom: calc(var(--bottom) + 14rem);
     min-width: 6rem;
     height: 3rem;
     padding: 0 1.2em;

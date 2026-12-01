@@ -785,6 +785,7 @@ export class Game
 
         this.elapsed += delta
         this.hud.advanceLap(delta)
+        this.touch?.update(delta)
 
         if (this.input.wasPressed('KeyH')) this.hud.toggleControls()
         if (this.input.wasPressed('KeyV') && this.state === 'riding') this.helmView = !this.helmView

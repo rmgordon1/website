@@ -4,6 +4,8 @@
  *
  * - the joystick (bottom left, fixed) is WASD, part way when pushed part
  *   way; pushed to the edge on foot it also holds Shift (sprint)
+ * - the look stick (bottom right, fixed) turns the view for as long as it
+ *   is held off centre, faster the further it is pushed
  * - a drag anywhere else on the screen is the mouse (look around)
  * - each button holds a key: jump / fly (Space), view (V), and the action
  *   button (E), which only shows while the game offers something to do,
@@ -23,6 +25,12 @@ const DEAD_ZONE = 0.12
 const SPRINT_AT = 0.92
 /** The key the joystick holds to sprint. Boost uses the other Shift, so they never fight. */
 const SPRINT_KEY = 'ShiftRight'
+/**
+ * Look stick pushed all the way, in mouse movement per second: about 2.6
+ * radians a second of turn, and a little less up and down.
+ */
+const LOOK_STICK_RATE = 1050
+const LOOK_STICK_PITCH = 0.6
 
 export class TouchControls
 {
@@ -35,6 +43,11 @@ export class TouchControls
         this.look = this.root.querySelector('[data-touch-look]')
         this.stick = this.root.querySelector('[data-touch-stick]')
         this.knob = this.root.querySelector('[data-touch-knob]')
+        this.lookStick = this.root.querySelector('[data-touch-look-stick]')
+        this.lookKnob = this.root.querySelector('[data-touch-look-knob]')
+        /** The look stick, -1..1 each way, after the dead zone and the curve. */
+        this.lookX = 0
+        this.lookY = 0
         this.pauseButton = this.root.querySelector('[data-touch-pause]')
         this.actionButton = this.root.querySelector('[data-touch-action]')
         this.keyButtons = this.root.querySelectorAll('[data-touch-key]')
@@ -48,6 +61,7 @@ export class TouchControls
 
         this.#setupLook()
         this.#setupStick()
+        this.#setupLookStick()
         this.#setupButtons()
 
         this.pauseButton.addEventListener('click', () => input.release())
@@ -80,6 +94,16 @@ export class TouchControls
         this.actionButton.classList.toggle('is-visible', Boolean(label))
     }
 
+    /** Once a frame: a held look stick keeps turning the view. */
+    update(delta)
+    {
+        if (!this.lookX && !this.lookY) return
+        this.input.addLook(
+            this.lookX * LOOK_STICK_RATE * delta,
+            this.lookY * LOOK_STICK_RATE * LOOK_STICK_PITCH * delta
+        )
+    }
+
     /**
      * Paused or resumed: let go of everything, so nothing stays held. The
      * controls only show while playing (not on the name or paused screens).
@@ -88,6 +112,7 @@ export class TouchControls
     {
         this.root.classList.toggle('is-playing', playing)
         this.#centreStick()
+        this.#centreLookStick()
         for (const button of this.keyButtons) button.classList.remove('is-down')
     }
 
@@ -115,13 +140,17 @@ export class TouchControls
         this.look.addEventListener('pointercancel', lift)
     }
 
-    #setupStick()
+    /**
+     * One finger on a fixed stick. `onMove` gets where the knob sits, -1..1
+     * each way with y down the screen, and how far out that is (0..1).
+     */
+    #followFinger(stick, knob, onMove, onLift)
     {
         let finger = null
 
         const move = (event) =>
         {
-            const box = this.stick.getBoundingClientRect()
+            const box = stick.getBoundingClientRect()
             const reach = box.width / 2
             let x = (event.clientX - (box.left + reach)) / reach
             let y = (event.clientY - (box.top + reach)) / reach
@@ -132,27 +161,20 @@ export class TouchControls
                 y /= length
             }
 
-            this.knob.style.transform = `translate(${x * 50}%, ${y * 50}%)`
-
-            // Past the dead zone, rescaled so the stick still reaches 1.
-            const amount = Math.min(1, length)
-            const scale = amount < DEAD_ZONE ? 0 : (amount - DEAD_ZONE) / (1 - DEAD_ZONE) / (amount || 1)
-            this.input.setStick(x * scale, -y * scale)
-
-            if (this.mode === 'walking' && amount >= SPRINT_AT) this.input.pressVirtual(SPRINT_KEY)
-            else this.input.releaseVirtual(SPRINT_KEY)
+            knob.style.transform = `translate(${x * 50}%, ${y * 50}%)`
+            onMove(x, y, Math.min(1, length))
         }
 
-        this.stick.addEventListener('pointerdown', (event) =>
+        stick.addEventListener('pointerdown', (event) =>
         {
             if (finger !== null) return
             finger = event.pointerId
-            this.stick.setPointerCapture(finger)
-            this.stick.classList.add('is-down')
+            stick.setPointerCapture(finger)
+            stick.classList.add('is-down')
             move(event)
         })
 
-        this.stick.addEventListener('pointermove', (event) =>
+        stick.addEventListener('pointermove', (event) =>
         {
             if (event.pointerId === finger) move(event)
         })
@@ -161,10 +183,42 @@ export class TouchControls
         {
             if (event.pointerId !== finger) return
             finger = null
-            this.#centreStick()
+            onLift()
         }
-        this.stick.addEventListener('pointerup', lift)
-        this.stick.addEventListener('pointercancel', lift)
+        stick.addEventListener('pointerup', lift)
+        stick.addEventListener('pointercancel', lift)
+    }
+
+    #setupStick()
+    {
+        this.#followFinger(this.stick, this.knob, (x, y, amount) =>
+        {
+            const scale = pastDeadZone(amount) / (amount || 1)
+            this.input.setStick(x * scale, -y * scale)
+
+            if (this.mode === 'walking' && amount >= SPRINT_AT) this.input.pressVirtual(SPRINT_KEY)
+            else this.input.releaseVirtual(SPRINT_KEY)
+        }, () => this.#centreStick())
+    }
+
+    #setupLookStick()
+    {
+        this.#followFinger(this.lookStick, this.lookKnob, (x, y, amount) =>
+        {
+            // Squared, so a small push is a slow, fine turn and the edge is fast.
+            const past = pastDeadZone(amount)
+            const scale = past * past / (amount || 1)
+            this.lookX = x * scale
+            this.lookY = y * scale
+        }, () => this.#centreLookStick())
+    }
+
+    #centreLookStick()
+    {
+        this.lookKnob.style.transform = ''
+        this.lookStick.classList.remove('is-down')
+        this.lookX = 0
+        this.lookY = 0
     }
 
     #centreStick()
@@ -221,4 +275,10 @@ export class TouchControls
             button.addEventListener('pointercancel', lift)
         }
     }
+}
+
+/** Past the dead zone, rescaled so a stick pushed to the edge still reaches 1. */
+function pastDeadZone(amount)
+{
+    return amount < DEAD_ZONE ? 0 : (amount - DEAD_ZONE) / (1 - DEAD_ZONE)
 }
