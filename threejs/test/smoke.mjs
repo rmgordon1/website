@@ -20,6 +20,8 @@ import { fitToEnvelope, solidifyTusks } from '../src/entities/elephantModel.js'
 import { EyeFire, PURPLE_FLAME } from '../src/entities/EyeFire.js'
 import { Player } from '../src/player/Player.js'
 import { shareFurnitureTextures } from '../src/world/Interior.js'
+import { ACHIEVEMENTS, Achievements } from '../src/game/Achievements.js'
+import { SENSITIVITY, Settings } from '../src/game/Settings.js'
 
 let failures = 0
 let checks = 0
@@ -1438,6 +1440,79 @@ group('Furniture shares one texture', () =>
     const other = furniture(unnamed)
     shareFurnitureTextures(other, shared)
     check('an unnamed texture is left alone', other.children[0].material.map === unnamed)
+})
+
+group('Achievements and settings', () =>
+{
+    // A stand-in for localStorage.
+    const memory = () =>
+    {
+        const items = new Map()
+        return {
+            getItem: (key) => items.get(key) ?? null,
+            setItem: (key, value) => items.set(key, String(value)),
+            removeItem: (key) => items.delete(key)
+        }
+    }
+
+    const ids = ACHIEVEMENTS.map((entry) => entry.id)
+    check('every achievement has its own id', new Set(ids).size === ids.length, String(ids.length))
+
+    const storage = memory()
+    const achievements = new Achievements(storage)
+    const told = []
+    achievements.onUnlock = (entry) => told.push(entry.id)
+    check('a new browser has earned nothing', achievements.count === 0 && achievements.total === ACHIEVEMENTS.length)
+    check('an unlock counts once', achievements.unlock('first-lap') === true && achievements.unlock('first-lap') === false
+        && told.length === 1, told.join(','))
+    check('an unknown id is ignored', achievements.unlock('no-such-thing') === false && achievements.count === 1)
+    achievements.add('laps')
+    achievements.add('laps')
+
+    const reloaded = new Achievements(storage)
+    check('progress survives a reload', reloaded.has('first-lap') && reloaded.stats.laps === 2, JSON.stringify(reloaded.stats))
+    reloaded.reset()
+    check('reset forgets it all', reloaded.count === 0 && new Achievements(storage).count === 0)
+
+    const broken = memory()
+    broken.setItem('bert-achievements', '{not json')
+    check('a corrupt save starts over', new Achievements(broken).count === 0)
+    check('no storage at all still works', new Achievements(null).unlock('dive') === true)
+
+    const settingsStore = memory()
+    const settings = new Settings(settingsStore)
+    check('settings start at 1x and high', settings.sensitivity === SENSITIVITY.default && settings.quality === 'high')
+    settings.setSensitivity(9)
+    settings.setQuality('low')
+    settings.setQuality('ultra')
+    const settingsBack = new Settings(settingsStore)
+    check('sensitivity is clamped and kept', settingsBack.sensitivity === SENSITIVITY.max, String(settingsBack.sensitivity))
+    check('quality is kept, and only known levels', settingsBack.quality === 'low')
+    check('the Matrix sky starts off', settingsBack.matrixSky === false)
+    settingsBack.setMatrixSky(true)
+    check('and is remembered once turned on', new Settings(settingsStore).matrixSky === true)
+    check('Demolition names its reward', ACHIEVEMENTS.find((entry) => entry.id === 'demolition')?.reward?.includes('Matrix sky'))
+
+    const boundary = new Boundary({ loadModel: false })
+    const wall = boundary.layout.walls[0]
+    check('right at a wall section is near the wall', boundary.nearWall(wall.x, wall.z))
+    check('the middle of the course is not', !boundary.nearWall(-151, 0))
+})
+
+group('The starting ball blows apart', () =>
+{
+    const ball = new BrickWall({ loadModel: false, slots: sphereSlots(17) })
+    const total = ball.bricks.length
+    // As if she had already knocked a few loose.
+    for (const brick of ball.bricks.slice(0, 10)) brick.loose = true
+    const thrown = ball.explode()
+    check('every brick still in place is thrown', thrown === total - 10 && ball.looseCount() === total, `${thrown} of ${total}`)
+    const outward = ball.bricks.slice(10).every((brick) => brick.velocity.dot(brick.position) > 0)
+    check('all of them away from the middle', outward)
+    check('a second blast finds nothing left', ball.explode() === 0)
+    for (let step = 0; step < 40; step++) ball.update(0.1, null)
+    check('and the ball is gone a few seconds later', ball.bricks.every((brick) => !brick.alive),
+        String(ball.bricks.filter((brick) => brick.alive).length))
 })
 
 console.log(`\n${checks - failures}/${checks} checks passed`)

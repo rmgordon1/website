@@ -2,6 +2,9 @@ import * as THREE from 'three'
 import { Input } from './Input.js'
 import { TouchControls } from './TouchControls.js'
 import { HUD } from './HUD.js'
+import { Achievements, BOOST_SECONDS, DEMOLITION_SHARE, LAP_GOALS, LAP_TARGET } from './Achievements.js'
+import { Menu } from './Menu.js'
+import { QUALITY, Settings } from './Settings.js'
 import { Environment } from '../world/Environment.js'
 import { Castle, CASTLE, CASTLE_RING, LEADERBOARD_LAPS, MAIN_YAW, voxelSweepSphere } from '../world/Castle.js'
 import { Interior } from '../world/Interior.js'
@@ -9,13 +12,20 @@ import { HOOP_COUNT, Racetrack, START_HOOP } from '../world/Racetrack.js'
 import { Boundary } from '../world/Boundary.js'
 import { CHEATER_BURST, Confetti } from '../world/Confetti.js'
 import { BrickWall, sphereSlots } from '../world/BrickWall.js'
+import { MatrixSky } from '../world/matrixBricks.js'
 import { DockBeacons } from '../world/DockBeacons.js'
-import { Elephant, ELEPHANT } from '../entities/Elephant.js'
+import { Elephant, ELEPHANT, MAX_ALTITUDE } from '../entities/Elephant.js'
 import { Player } from '../player/Player.js'
 import { LAP_MIN_SECONDS, claimName, fetchLeaderboard, nameProblem, rememberName, rememberedName, submitLap, tidyName } from './PlayerName.js'
 import { preloadPortfolio } from './Portfolio.js'
 
 const LOOK_SENSITIVITY = 0.0025
+
+/** Stepping off with her feet this far above where the rider lands counts as "Bail Out". */
+const BAIL_OUT_HEIGHT = 4
+
+/** Bricks knocked loose from the opening ball before "Breakout" counts. */
+const BREAKOUT_BRICKS = 25
 
 /** Close enough to the elephant's flank to climb on. */
 const MOUNT_RANGE = ELEPHANT.length * 0.5 + 1.8
@@ -51,7 +61,7 @@ const PORTFOLIO_FADE_IN_SECONDS = 0.6
  * ready, before handing over anyway with whatever has loaded. A phone may
  * never report a video as ready (see bert's GameHandoff).
  */
-const PORTFOLIO_WAIT_SECONDS = 8
+const PORTFOLIO_WAIT_SECONDS = 4
 const PLUNGE_SIDE = new THREE.Vector3(22, 0, 10)
 
 /**
@@ -124,6 +134,28 @@ export class Game
         /** On-screen controls, on phones and tablets only. */
         this.touch = this.input.touch ? new TouchControls(this.input) : null
         if (this.touch) this.hud.onPromptChange = (text) => this.touch.setAction(text)
+
+        this.achievements = new Achievements()
+        this.settings = new Settings()
+        /** The reward for "Demolition": Matrix rain in place of the sky. */
+        this.matrixSky = new MatrixSky()
+        this.scene.add(this.matrixSky.mesh)
+        this.menu = new Menu(this.achievements, this.settings, {
+            onSensitivity: (value) => { this.input.lookScale = value },
+            onQuality: (quality) => this.#applyQuality(quality),
+            onMatrixSky: (on) => this.matrixSky.set(on)
+        })
+        // Earned on an earlier visit and left on: up from the start, no fade.
+        if (this.achievements.has('demolition') && this.settings.matrixSky) this.matrixSky.set(true, { fade: false })
+        this.input.lookScale = this.settings.sensitivity
+        this.#applyQuality(this.settings.quality)
+        /** Per lap: whether she touched a hoop, and whether it was all flown from the seat. */
+        this.lapTouchedHoop = false
+        this.lapAllHelm = false
+        /** Seconds of unbroken boost, for "Full Throttle". */
+        this.boostTime = 0
+        /** Counts down to the next look at the brick ball, for "Breakout". */
+        this.breakoutCheck = 0
         this.hud.onViewToggle(() =>
         {
             this.helmView = !this.helmView
@@ -723,7 +755,7 @@ export class Game
         this.camera.aspect = width / height
         this.camera.updateProjectionMatrix()
         this.renderer.setSize(width, height)
-        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
+        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.pixelRatioCap ?? 2))
 
         // Particle point sizes are in device pixels, so they depend on both.
         const buffer = this.renderer.getDrawingBufferSize(new THREE.Vector2())
@@ -762,6 +794,13 @@ export class Game
         {
             this.shadowClock = 0
             this.renderer.shadowMap.needsUpdate = true
+        }
+
+        // Not in the intro: it hides the world (the sky's ball too) and owns the backdrop.
+        if (this.intro.phase === 'done')
+        {
+            this.matrixSky.update(delta, this.camera)
+            this.environment.setMatrixMix(this.matrixSky.mix)
         }
 
         if (this.busted)
@@ -815,6 +854,9 @@ export class Game
         this.confetti.update(delta)
         this.dockBeacons.update(delta, this.state === 'riding')
         this.startCube?.update(delta, this.elephant)
+        this.#checkBreakout(delta)
+        if (this.state === 'walking' && this.boundary.nearWall(this.player.position.x, this.player.position.z))
+            this.achievements.unlock('the-edge')
 
         if (this.state === 'diving') this.#updateSubCamera(delta)
 
@@ -857,7 +899,12 @@ export class Game
             this.#enterSubmarine()
             return
         }
-        else if (canMount && this.input.wasPressed('KeyE')) this.#mountElephant()
+        else if (canMount && this.input.wasPressed('KeyE'))
+        {
+            this.#mountElephant()
+            // The page opens mounted, so any mount by hand is a climb back on.
+            this.achievements.unlock('saddle-up')
+        }
 
         const doorPrompt = door && this.portalHold <= 0
             ? (door === 'exit' ? 'Press E to leave' : 'Press E to enter')
@@ -880,6 +927,7 @@ export class Game
 
         this.elephant.update(delta, this.elapsed, controls)
         this.#sampleGates()
+        this.#checkRidingAchievements(delta, controls)
 
         if (this.helmView)
         {
@@ -921,6 +969,9 @@ export class Game
         {
             if (this.portfolioReady || this.portfolioWait >= PORTFOLIO_WAIT_SECONDS)
             {
+                this.portfolio.log(this.portfolioReady
+                    ? `handing over: ready after ${this.portfolioWait.toFixed(2)}s on "loading..."`
+                    : `handing over: gave up after ${PORTFOLIO_WAIT_SECONDS}s on "loading..."`)
                 this.diveFadeTime = 0
                 document.body.classList.remove('is-dive-loading')
             }
@@ -954,7 +1005,13 @@ export class Game
         const gate = this.racetrack.sample(chest)
         if (!gate) return
 
-        if (gate.started) this.hud.startLap()
+        if (gate.started)
+        {
+            this.hud.startLap()
+            this.lapTouchedHoop = false
+            this.elephant.touchedHoop = false
+            this.lapAllHelm = this.helmView
+        }
         if (gate.lap) this.#finishLap({ save: true })
     }
 
@@ -970,6 +1027,7 @@ export class Game
         }
 
         if (save) this.#recordLap(seconds)
+        this.#lapAchievements(seconds)
         const origin = this.scratchB.copy(this.elephant.position)
         origin.y += ELEPHANT.back * 0.65
         this.confetti.burst(origin)
@@ -1030,6 +1088,8 @@ export class Game
         fetchLeaderboard(LEADERBOARD_LAPS).then((laps) =>
         {
             if (laps && request === this.leaderboardRequest) this.castle.setLeaderboard(laps)
+            // Names are claimed, so a lap under this name on the board is this player's.
+            if (laps && this.playerName && laps.some((lap) => lap?.name === this.playerName)) this.achievements.unlock('top-ten')
         })
     }
 
@@ -1237,6 +1297,7 @@ export class Game
     {
         if (!this.castle.depart()) return
 
+        this.achievements.unlock('dive')
         this.state = 'diving'
         this.fireTime = 0
         this.portfolio = preloadPortfolio()
@@ -1273,11 +1334,90 @@ export class Game
         })
     }
 
+    /** Once a frame while riding: hoop touches, seat view, boost, height and the wall. */
+    #checkRidingAchievements(delta, controls)
+    {
+        if (this.elephant.touchedHoop)
+        {
+            this.elephant.touchedHoop = false
+            this.lapTouchedHoop = true
+        }
+        if (!this.helmView) this.lapAllHelm = false
+
+        this.boostTime = controls.boost && controls.throttle > 0 ? this.boostTime + delta : 0
+        if (this.boostTime >= BOOST_SECONDS) this.achievements.unlock('full-throttle')
+
+        const position = this.elephant.position
+        if (position.y >= MAX_ALTITUDE - 0.5) this.achievements.unlock('ceiling')
+        if (this.boundary.nearWall(position.x, position.z)) this.achievements.unlock('the-edge')
+    }
+
+    /** A lap that counted (not a cheat): its time, how it was flown, and the running total. */
+    #lapAchievements(seconds)
+    {
+        const achievements = this.achievements
+        achievements.unlock('first-lap')
+        if (seconds < LAP_GOALS.minute) achievements.unlock('lap-minute')
+        if (seconds < LAP_GOALS.quick) achievements.unlock('lap-quick')
+        if (seconds < LAP_GOALS.blazing) achievements.unlock('lap-blazing')
+        if (!this.lapTouchedHoop) achievements.unlock('clean-lap')
+        if (this.lapAllHelm) achievements.unlock('from-the-saddle')
+        if (achievements.add('laps') >= LAP_TARGET) achievements.unlock('ten-laps')
+    }
+
+    /**
+     * The opening brick ball, a couple of times a second: broken out of
+     * ("Breakout"), then DEMOLITION_SHARE of it knocked loose, at which the
+     * rest is blown out from the middle ("Demolition"). A loose brick never
+     * goes back, so the count only climbs. The blast happens on every visit,
+     * whether or not the achievement was already earned.
+     */
+    #checkBreakout(delta)
+    {
+        if (!this.startCube || this.startCubeBlown) return
+        this.breakoutCheck -= delta
+        if (this.breakoutCheck > 0) return
+        this.breakoutCheck = 0.5
+
+        const loose = this.startCube.looseCount()
+        if (loose >= BREAKOUT_BRICKS) this.achievements.unlock('breakout')
+        if (loose >= this.startCube.bricks.length * DEMOLITION_SHARE)
+        {
+            this.startCubeBlown = true
+            this.startCube.explode()
+            this.achievements.unlock('demolition')
+            // The reward, fading in as the bricks fly: on for the rest of the visit,
+            // and saved so the setting (now offered) reads on.
+            this.settings.setMatrixSky(true)
+            this.menu.showMatrixSky()
+            this.matrixSky.set(true)
+        }
+    }
+
+    /** The menu's graphics setting: pixel density and the sun's shadow map. */
+    #applyQuality(quality)
+    {
+        const level = QUALITY[quality] ?? QUALITY.high
+        this.pixelRatioCap = level.pixelRatio
+        this.#resize()
+
+        const shadow = this.environment.sunLight.shadow
+        if (shadow.mapSize.x !== level.shadowMapSize)
+        {
+            shadow.mapSize.set(level.shadowMapSize, level.shadowMapSize)
+            // Rebuilt at the new size on the next shadow pass.
+            shadow.map?.dispose()
+            shadow.map = null
+            this.renderer.shadowMap.needsUpdate = true
+        }
+    }
+
     #dismountElephant()
     {
         const spot = this.elephant.dismountSpot()
         if (!spot) return
 
+        if (this.elephant.position.y - spot.y > BAIL_OUT_HEIGHT) this.achievements.unlock('bail-out')
         this.state = 'walking'
         this.helmView = false
         this.player.position.copy(spot)
@@ -1331,6 +1471,10 @@ export class Game
     #enterInterior(castle)
     {
         this.interior = this.#interiorFor(castle)
+        // The outer castles are in CASTLE_RING order: north, then south.
+        const index = this.outerCastles.indexOf(castle)
+        if (index === 0) this.achievements.unlock('north-castle')
+        if (index === 1) this.achievements.unlock('south-castle')
         const spot = this.scratch
         const yaw = this.interior.entrancePoint(spot)
 

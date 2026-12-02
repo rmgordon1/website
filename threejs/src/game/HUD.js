@@ -64,7 +64,7 @@ export class HUD
         this.startButton.addEventListener('click', callback)
     }
 
-    /** The paused screen's view and invert buttons (shown on touch only). */
+    /** The menu's view and invert buttons, in its settings. */
     onViewToggle(callback)
     {
         this.viewToggle.addEventListener('click', callback)
@@ -80,7 +80,7 @@ export class HUD
         if (helm === this.helmView) return
 
         this.helmView = helm
-        this.viewToggle.textContent = helm ? 'view: first person' : 'view: third person'
+        this.viewToggle.textContent = helm ? 'seat' : 'chase'
     }
 
     hideStart()
@@ -269,7 +269,7 @@ export class HUD
         this.pitchInverted = inverted
         this.aimLabel.textContent = inverted ? 'Aim down / up' : 'Aim up / down'
         this.invertLabel.textContent = inverted ? 'Invert up / down · on' : 'Invert up / down'
-        this.invertToggle.textContent = inverted ? 'invert: on' : 'invert: off'
+        this.invertToggle.textContent = inverted ? 'on' : 'off'
     }
 
     update(delta)

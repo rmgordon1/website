@@ -32,6 +32,26 @@ export const PALETTE = {
     sun: new THREE.Color('#ffe7c2')
 }
 
+/** How bright the panorama's reflections and fill are. */
+const ENVIRONMENT_INTENSITY = 3.6
+const SUN_INTENSITY = 2.4
+const AMBIENT = { colour: new THREE.Color('#c4b8a4'), intensity: 0.55 }
+
+/**
+ * Under the Matrix sky: towards night, with a faint green tint, so a sunny
+ * world does not sit under a black sky.
+ */
+const MATRIX_LIGHT = {
+    environmentIntensity: 1.3,
+    sunIntensity: 1.1,
+    sun: new THREE.Color('#c8ffd8'),
+    ambient: new THREE.Color('#6fcf8f'),
+    ambientIntensity: 0.4
+}
+
+/** The backdrop once the rain covers it: plain black, so the panorama is not drawn under it. */
+const MATRIX_BACKGROUND = new THREE.Color('#000000')
+
 export class Environment
 {
     constructor(renderer, scene)
@@ -42,7 +62,12 @@ export class Environment
         // panorama is the whole backdrop, and a haze would grey it out.
         scene.background = PALETTE.zenith.clone()
 
-        this.sunLight = new THREE.DirectionalLight(PALETTE.sun, 2.4)
+        this.scene = scene
+        /** The panorama, once loaded. The backdrop goes back to it when the Matrix sky is off. */
+        this.skyTexture = null
+        this.matrixMix = 0
+
+        this.sunLight = new THREE.DirectionalLight(PALETTE.sun, SUN_INTENSITY)
         this.sunLight.castShadow = true
         this.sunLight.shadow.mapSize.set(4096, 4096)
         // Small offsets. Larger ones pull the shadow off the wall and leave a
@@ -64,7 +89,8 @@ export class Environment
         scene.add(this.sunLight, this.sunLight.target)
 
         // Fill taken from the bright cloud deck, so the side away from the sun still reads.
-        scene.add(new THREE.AmbientLight(new THREE.Color('#c4b8a4'), 0.55))
+        this.ambientLight = new THREE.AmbientLight(AMBIENT.colour.clone(), AMBIENT.intensity)
+        scene.add(this.ambientLight)
 
         this.#loadSky(renderer, scene)
     }
@@ -74,16 +100,37 @@ export class Environment
         new RGBELoader().load(SKY_URL, (texture) =>
         {
             texture.mapping = THREE.EquirectangularReflectionMapping
-            scene.background = texture
+            this.skyTexture = texture
+            // Under a Matrix sky that is already up, the backdrop stays black.
+            if (scene.background !== MATRIX_BACKGROUND) scene.background = texture
 
             const pmrem = new THREE.PMREMGenerator(renderer)
             scene.environment = pmrem.fromEquirectangular(texture).texture
-            scene.environmentIntensity = 3.6
             pmrem.dispose()
+            this.setMatrixMix(this.matrixMix)
         }, undefined, (error) =>
         {
             console.warn('Sky failed to load.', error)
         })
+    }
+
+    /**
+     * 0 is the usual daytime light, 1 is fully under the Matrix sky. Once the
+     * rain covers everything the backdrop is plain black; below that the
+     * panorama shows through the fading rain.
+     */
+    setMatrixMix(mix)
+    {
+        this.matrixMix = mix
+        const scene = this.scene
+        scene.environmentIntensity = THREE.MathUtils.lerp(ENVIRONMENT_INTENSITY, MATRIX_LIGHT.environmentIntensity, mix)
+        this.sunLight.intensity = THREE.MathUtils.lerp(SUN_INTENSITY, MATRIX_LIGHT.sunIntensity, mix)
+        this.sunLight.color.copy(PALETTE.sun).lerp(MATRIX_LIGHT.sun, mix)
+        this.ambientLight.color.copy(AMBIENT.colour).lerp(MATRIX_LIGHT.ambient, mix)
+        this.ambientLight.intensity = THREE.MathUtils.lerp(AMBIENT.intensity, MATRIX_LIGHT.ambientIntensity, mix)
+
+        if (mix >= 1) scene.background = MATRIX_BACKGROUND
+        else if (scene.background === MATRIX_BACKGROUND) scene.background = this.skyTexture ?? PALETTE.zenith.clone()
     }
 
     /** Keeps the shadow volume centred on whoever the player is controlling. */

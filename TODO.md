@@ -15,14 +15,20 @@ Things deferred during the three.js merge (2026-11-18). Not urgent; do later.
 - [ ] Move unused 3D models into a git-ignored `unused/` folder (confirm which models are unused)
 - [ ] Bake 30° crease normals into the castle exports in Blender (Shade Auto Smooth on `main_castle` and `triple_castle`), then delete `creaseNormals()` in `threejs/src/world/Castle.js`
 
+- [ ] Upload the shrunk `interior.glb`, `ring.glb`, `start_ring.glb` (from `~/blender/magic_dual_battle_elephant/live_CDN/static/models/`) to the CDN, then re-measure the start ring's inner band
+
 ## Features
 - [x] Database: first-come-first-served player names + best lap (`api/`, `threejs/src/game/PlayerName.js`)
 - [x] Show the leaderboard in the game: top 6 on `leaderboard.glb`, fetched once on page load (`threejs/src/world/LeaderboardText.js`)
-- [ ] Build a wall around the play area (`wall.glb` segments with `outpost.glb` towers, both already on CloudFront)
+- [x] Build a wall around the play area (`wall.glb` segments with `outpost.glb` towers, both already on CloudFront)
 - [ ] Live leaderboard updates (Server-Sent Events from the API; nginx needs `proxy_buffering off` on that route, here and on EC2)
 - [ ] Secret base placement (new table keyed on `players.id`, new entry in `api/src/db.js` MIGRATIONS)
 - [ ] Name recovery: a cleared browser loses its token and the name with it
 - [ ] Lap times are trusted from the browser — anyone can post a fake lap with their own token. Laps under 20 s are refused (and blow the elephant up in game); anything slower is still taken on trust
-- [ ] Mobile / touch compatibility for the three.js game (currently needs keyboard + pointer lock)
+- [x] Mobile / touch compatibility for the three.js game (`threejs/src/game/TouchControls.js`; still needs a real-iPhone play-test)
+- [x] Pause menu with controls, achievements, settings and about (`threejs/src/game/Menu.js`)
+- [ ] Replace the placeholder bio and social links in the menu's About tab (`threejs/src/index.html`)
+- [ ] Play-test the menu, achievements and Matrix sky in a real browser, then commit
+- [ ] Test the portfolio handover on a real iPhone (deploy `bert/` first)
 - [x] Link from the three.js game to the portfolio ("portfolio" button on the name and paused screens, with the loading animation)
 - [ ] (Maybe) portfolio project card linking to the game

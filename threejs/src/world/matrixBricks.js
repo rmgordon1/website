@@ -295,3 +295,124 @@ export function driveMatrixClock(mesh)
         matrixClock.value = performance.now() / 1000
     }
 }
+
+/**
+ * Radius, in metres, the rain is laid out at around the camera. The same as
+ * the starting ball, so the sky's glyphs look the size they did from inside it.
+ */
+const SKY_RADIUS = 17
+
+/** Seconds to fade the Matrix sky in or out. */
+const SKY_FADE = 1.2
+
+const SKY_VERTEX = /* glsl */`
+varying vec3 vMatrixPosition;
+varying vec3 vMatrixNormal;
+varying vec3 vSkyDirection;
+
+void main()
+{
+    vec4 world = modelMatrix * vec4(position, 1.0);
+    // From the camera, not the ball's centre: the ball trails the camera by a
+    // frame, and directions taken from its centre made the rain jump about
+    // as the gap changed. From the camera, it stays fixed however you move.
+    vSkyDirection = world.xyz - cameraPosition;
+    vMatrixPosition = vec3(0.0);
+    vMatrixNormal = vec3(0.0);
+    gl_Position = projectionMatrix * viewMatrix * world;
+    // Onto the far plane: it only ever shows where nothing else has been drawn.
+    gl_Position.z = gl_Position.w;
+}
+`
+
+const SKY_FRAGMENT = /* glsl */`
+#include <common>
+uniform float uSkyOpacity;
+varying vec3 vSkyDirection;
+${FRAGMENT_HEAD}
+
+void main()
+{
+    // The rain as seen from the middle of a ball round the camera.
+    vec3 direction = normalize(vSkyDirection);
+    gl_FragColor = vec4(matrixRain(direction * uMatrixHalf, -direction), uSkyOpacity);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+}
+`
+
+/**
+ * Matrix rain in place of the sky: the inside of the starting ball, turned
+ * into the backdrop. A ball that follows the camera, drawn first among the
+ * see-through things and pinned to the far plane, so the world and the
+ * clouds draw over it. Each pixel costs about what the panorama does.
+ */
+export class MatrixSky
+{
+    constructor()
+    {
+        const glyphs = matrixGlyphs()
+        this.material = new THREE.ShaderMaterial({
+            uniforms: {
+                uMatrixTime: matrixClock,
+                uMatrixHalf: { value: SKY_RADIUS },
+                uMatrixRound: { value: 1 },
+                uMatrixGlyphs: { value: glyphs },
+                uMatrixMessage: { value: glyphs },
+                uMatrixMessageOn: { value: 0 },
+                uMatrixMessageBox: { value: new THREE.Vector3(0, 1, 1) },
+                uSkyOpacity: { value: 0 }
+            },
+            vertexShader: SKY_VERTEX,
+            fragmentShader: SKY_FRAGMENT,
+            side: THREE.BackSide,
+            transparent: true,
+            depthWrite: false,
+            fog: false
+        })
+
+        // Big, so a frame's lag never leaves the camera outside it. Its depth
+        // is pinned to the far plane, so the size changes nothing else.
+        this.mesh = new THREE.Mesh(new THREE.SphereGeometry(500, 32, 16), this.material)
+        this.mesh.name = 'matrix sky'
+        this.mesh.frustumCulled = false
+        // First of the see-through things, so the clouds draw over it.
+        this.mesh.renderOrder = -1000
+        this.mesh.visible = false
+        driveMatrixClock(this.mesh)
+
+        /** 0 is the usual sky, 1 is all rain. */
+        this.mix = 0
+        this.target = 0
+    }
+
+    get on()
+    {
+        return this.target === 1
+    }
+
+    /** Fade to the rain (or back), or switch at once with `fade: false`. */
+    set(on, { fade = true } = {})
+    {
+        this.target = on ? 1 : 0
+        if (!fade) this.mix = this.target
+        this.#apply()
+    }
+
+    update(delta, camera)
+    {
+        if (this.mix !== this.target)
+        {
+            const step = delta / SKY_FADE
+            this.mix = this.target > this.mix ? Math.min(this.target, this.mix + step) : Math.max(this.target, this.mix - step)
+        }
+        camera.getWorldPosition(this.mesh.position)
+        this.#apply()
+    }
+
+    #apply()
+    {
+        this.material.uniforms.uSkyOpacity.value = this.mix
+        this.mesh.visible = this.mix > 0
+    }
+}

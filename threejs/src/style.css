@@ -734,26 +734,375 @@ body.is-portfolio .touch
     right: calc(var(--right) + 8rem);
 }
 
-/* The paused screen's view and invert buttons stand in for the V and I keys. */
-.start__settings
+/* ------------------------------------------------------------------- menu */
+/* The pause screen is the menu: a neon panel with tabs (game/Menu.js). */
+.menu__panel
+{
+    display: flex;
+    flex-direction: column;
+    width: min(54rem, 94vw);
+    max-height: 92vh;
+    max-height: 92dvh;
+    padding: 1.4rem 1.8rem 1.6rem;
+    border: 1px solid rgba(225, 6, 0, 0.35);
+    border-radius: 18px;
+    background: rgba(12, 0, 0, 0.55);
+    box-shadow: 0 0 2.5em rgba(225, 6, 0, 0.18);
+    text-align: left;
+}
+
+.menu__head
+{
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem 1.4rem;
+}
+
+.start__panel.menu__panel h1
+{
+    margin: 0;
+    font-size: clamp(3rem, 7vw, 5.2rem);
+    line-height: 1;
+}
+
+.start__panel .menu__resume
+{
+    margin: 0;
+    padding: 0.45em 1.8em;
+    font-size: 0.8em;
+}
+
+.menu__panel .start__hint
+{
+    margin: 0.8rem 0 0;
+    max-width: none;
+}
+
+.menu__tabs
+{
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin: 1.1rem 0 0.9rem;
+}
+
+.start__panel .menu__tabs button
+{
+    margin: 0;
+    padding: 0.35em 1.1em;
+    border-color: rgba(225, 6, 0, 0.35);
+    background: transparent;
+    font-size: 0.56em;
+}
+
+.start__panel .menu__tabs button[aria-selected="true"]
+{
+    border-color: #e10600;
+    background: rgba(225, 6, 0, 0.25);
+    text-shadow: 0 0 0.3em rgba(225, 6, 0, 0.8);
+}
+
+.menu__count
+{
+    font-size: 0.8em;
+    opacity: 0.8;
+}
+
+/* Everything inside a tab: plain text, scrolling if the screen is short. */
+.menu__page
+{
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-right: 0.4rem;
+    color: #f2f6f8;
+    font-family: "Inter", "Segoe UI", system-ui, sans-serif;
+    font-size: 0.95rem;
+    line-height: 1.45;
+}
+
+.menu__page[hidden]
 {
     display: none;
 }
 
-body.is-touch .start__settings
+.menu__page h2
+{
+    margin: 0.2rem 0 0.5rem;
+    color: #e10600;
+    font-family: "Neon", sans-serif;
+    font-size: 1.45rem;
+    font-weight: normal;
+    text-shadow: 0 0 0.25em rgba(225, 6, 0, 0.6);
+}
+
+.menu__page ul
+{
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.start__panel .menu__page button
+{
+    min-width: 6.5rem;
+    margin: 0;
+    padding: 0.3em 1.1em;
+    font-family: "Neon", sans-serif;
+    font-size: 1.15rem;
+}
+
+.menu__columns
+{
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr));
+    gap: 0.4rem 1.8rem;
+}
+
+.menu__list li
+{
+    display: grid;
+    grid-template-columns: 8.5rem 1fr;
+    gap: 0.8rem;
+    align-items: center;
+    padding: 0.35rem 0;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.menu__list kbd + kbd
+{
+    margin-left: 0.2em;
+}
+
+.menu__touch .menu__list li > span
+{
+    color: #ffe08a;
+}
+
+/* Keys on a keyboard, buttons on a touchscreen. */
+.menu__touch,
+body.is-touch .menu__keys
+{
+    display: none;
+}
+
+body.is-touch .menu__touch
+{
+    display: grid;
+}
+
+.menu__note
+{
+    margin: 0.9rem 0 0;
+    color: rgba(242, 246, 248, 0.65);
+    font-size: 0.85rem;
+}
+
+.menu__page a
+{
+    color: #ff6b5f;
+}
+
+.menu__group + .menu__group
+{
+    margin-top: 1rem;
+}
+
+.achievements
+{
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(14.5rem, 1fr));
+    gap: 0.5rem;
+}
+
+.achievement
+{
+    display: flex;
+    gap: 0.7rem;
+    align-items: flex-start;
+    padding: 0.6rem 0.8rem;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.04);
+    opacity: 0.55;
+}
+
+.achievement.is-earned
+{
+    border-color: rgba(225, 6, 0, 0.55);
+    background: rgba(225, 6, 0, 0.12);
+    opacity: 1;
+}
+
+.achievement__mark
+{
+    color: #e10600;
+    font-size: 1.3rem;
+    line-height: 1.1;
+}
+
+.achievement.is-earned .achievement__mark
+{
+    text-shadow: 0 0 0.35em rgba(225, 6, 0, 0.9);
+}
+
+.achievement strong,
+.achievement small
+{
+    display: block;
+}
+
+.achievement strong
+{
+    font-weight: 600;
+}
+
+.achievement small
+{
+    color: rgba(242, 246, 248, 0.7);
+    font-size: 0.82rem;
+}
+
+.achievement small.achievement__reward
+{
+    margin-top: 0.15rem;
+    color: #6fe39a;
+}
+
+.menu__settings li
 {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.6rem;
-    justify-content: center;
-    margin-top: 0.4rem;
-    font-size: 0.7em;
+    gap: 0.5rem 1rem;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.55rem 0;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
 }
 
-body.is-touch .start__settings button
+.menu__slider
 {
-    margin-top: 0.6rem;
-    padding: 0.6em 1.4em;
+    display: flex;
+    gap: 0.7rem;
+    align-items: center;
+}
+
+.menu__slider input
+{
+    width: min(12rem, 40vw);
+    accent-color: #e10600;
+}
+
+.menu__slider output
+{
+    min-width: 2.6rem;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+.start__panel .menu__page .menu__danger.is-armed
+{
+    border-color: #e10600;
+    background: rgba(225, 6, 0, 0.35);
+}
+
+.menu__bio
+{
+    margin: 0 0 1rem;
+    font-size: 1.05rem;
+    line-height: 1.55;
+}
+
+.menu__page a.menu__button
+{
+    display: inline-block;
+    padding: 0.35em 1.3em;
+    border: 1px solid #e10600;
+    border-radius: 999px;
+    background: rgba(225, 6, 0, 0.15);
+    color: #e10600;
+    font-family: "Neon", sans-serif;
+    font-size: 1.3rem;
+    text-decoration: none;
+    text-shadow: 0 0 0.25em rgba(225, 6, 0, 0.7);
+}
+
+.menu__page a.menu__button:hover
+{
+    background: rgba(225, 6, 0, 0.3);
+}
+
+.menu__links
+{
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem 1.4rem;
+    margin: 1.1rem 0 1.2rem !important;
+}
+
+/* An achievement just earned: top left, clear of the lap clock and ring count. */
+.toast
+{
+    position: fixed;
+    top: calc(env(safe-area-inset-top) + 1rem);
+    left: calc(env(safe-area-inset-left) + 1.2rem);
+    z-index: 30;
+    padding: 0.55rem 1.4rem 0.6rem;
+    border: 1px solid rgba(225, 6, 0, 0.6);
+    border-radius: 14px;
+    background: rgba(0, 0, 0, 0.78);
+    box-shadow: 0 0 1.2em rgba(225, 6, 0, 0.35);
+    color: #e10600;
+    font-family: "Neon", sans-serif;
+    text-shadow: 0 0 0.2em rgba(225, 6, 0, 0.85);
+    opacity: 0;
+    transform: translateX(-120%);
+    transition: transform 0.4s ease, opacity 0.4s ease;
+    pointer-events: none;
+}
+
+.toast.is-visible
+{
+    opacity: 1;
+    transform: none;
+}
+
+.toast small
+{
+    display: block;
+    color: rgba(242, 246, 248, 0.75);
+    font-family: "Inter", "Segoe UI", system-ui, sans-serif;
+    font-size: 0.68rem;
+    letter-spacing: 0.12em;
+    text-shadow: none;
+    text-transform: uppercase;
+}
+
+.toast strong
+{
+    display: block;
+    font-size: 1.6rem;
+    font-weight: normal;
+}
+
+/* What the achievement unlocked, in the rain's green. */
+.toast__reward
+{
+    display: block;
+    margin-top: 0.15rem;
+    color: #6fe39a;
+    font-family: "Inter", "Segoe UI", system-ui, sans-serif;
+    font-size: 0.85rem;
+    text-shadow: 0 0 0.4em rgba(111, 227, 154, 0.6);
+}
+
+body.is-intro .toast,
+body.is-portfolio .toast
+{
+    display: none;
 }
 
 /* A phone on its side is short: shrink the start screens to fit. */
@@ -773,6 +1122,32 @@ body.is-touch .start__settings button
     .start__panel button
     {
         margin-top: 0.8rem;
+    }
+
+    .menu__panel
+    {
+        padding: 0.8rem 1.1rem 1rem;
+    }
+
+    .start__panel.menu__panel h1
+    {
+        font-size: 2.4rem;
+    }
+
+    .menu__tabs
+    {
+        margin: 0.6rem 0 0.5rem;
+    }
+
+    .start__panel .menu__resume
+    {
+        margin-top: 0;
+        padding: 0.4em 1.6em;
+    }
+
+    .toast strong
+    {
+        font-size: 1.25rem;
     }
 
     .lap-time

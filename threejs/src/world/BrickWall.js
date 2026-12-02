@@ -30,6 +30,10 @@ const REST_SPEED = 0.3
 /** She has to be moving. Parked against the wall, the bricks stay put. */
 const STRIKE_SPEED = 2
 
+/** explode(): how fast the blast throws a brick, give or take BLAST_SPREAD of it. */
+const BLAST_SPEED = 34
+const BLAST_SPREAD = 0.35
+
 const _matrix = new THREE.Matrix4()
 const _inverse = new THREE.Matrix4()
 const _relative = new THREE.Quaternion()
@@ -422,6 +426,43 @@ export class BrickWall
     {
         this.group.rotation.y = yaw
         this.group.position.copy(center)
+    }
+
+    /**
+     * Every brick still mortared in flies outward from the middle (the
+     * group's origin, which a cube or ball is built around), tumbling, as if
+     * something had gone off inside. They drift out of sight like any loose
+     * brick. Not `struck`, so they knock nothing further: the neighbour
+     * check is all loose bricks against all others, and a whole ball at
+     * once would stall the frame. Returns how many were thrown.
+     */
+    explode()
+    {
+        let thrown = 0
+        for (const brick of this.bricks)
+        {
+            if (brick.loose || !brick.alive) continue
+
+            _away.copy(brick.position)
+            if (_away.lengthSq() < 1e-8) _away.set(0, 1, 0)
+            _away.normalize()
+            // A little scatter, so it reads as a blast and not a sphere growing.
+            _axis.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(0.5)
+            _away.add(_axis).normalize()
+
+            const speed = BLAST_SPEED * (1 + (Math.random() * 2 - 1) * BLAST_SPREAD)
+            brick.velocity.copy(_away).multiplyScalar(speed)
+            brick.axis.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5)
+            if (brick.axis.lengthSq() < 1e-6) brick.axis.set(0, 1, 0)
+            brick.axis.normalize()
+            brick.spin = speed * (0.4 + Math.random() * 0.6)
+            brick.angle = 0
+            brick.age = 0
+            brick.loose = true
+            thrown++
+        }
+
+        return thrown
     }
 
     looseCount()

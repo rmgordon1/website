@@ -17,7 +17,7 @@ const PITCH_RESPONSE = 3.5
 const PITCH_LIMIT = 1.15
 
 /** She can leave the ground, but not the sky. */
-const MAX_ALTITUDE = 80
+export const MAX_ALTITUDE = 80
 
 /** Below this, the run clip blends out and she holds the idle. */
 const GAIT_START = 0.25
@@ -253,6 +253,8 @@ export class Elephant
 
         /** Set by the game when the player climbs on. */
         this.occupied = false
+        /** Set when she brushes a hoop's band or cloth. The game reads and clears it. */
+        this.touchedHoop = false
 
         this.group.position.copy(this.position)
         this.group.rotation.y = this.yaw
@@ -333,7 +335,13 @@ export class Elephant
                     const blockedWalls = this.#pushOutOfWalls(castle.walls, px, pz, feetY, radius)
                     px = blockedWalls.x
                     pz = blockedWalls.z
-                    if (castle.hoop) pz = this.#clearHoop(castle.hoop, px, pz, feetY)
+                    if (castle.hoop)
+                    {
+                        const before = pz
+                        pz = this.#clearHoop(castle.hoop, px, pz, feetY)
+                        // Only hoops carry a band, so any push here, or off the cloth, is a touch.
+                        if (pz !== before || px !== local.x || blockedWalls.z !== local.z) this.touchedHoop = true
+                    }
                     const world = castle.localToWorld(px, pz)
                     x += world.x - originX
                     z += world.z - originZ

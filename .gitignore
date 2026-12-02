@@ -60,3 +60,6 @@ devlog/
 
 # local Claude Code config/skills
 .claude/
+
+# Claude Code project instructions (local only)
+CLAUDE.md

@@ -29,12 +29,17 @@ export function preloadPortfolio()
         pointerEvents: 'none'
     })
 
+    const log = debugLog()
+    log('boarded: portfolio loading')
+
     const ready = new Promise((resolve) =>
     {
         const onMessage = (event) =>
         {
             if (event.source !== frame.contentWindow || event.data?.type !== 'portfolio-ready') return
             window.removeEventListener('message', onMessage)
+            const { ms, videos } = event.data
+            log(`portfolio ready (its own clock ${ms ?? '?'} ms); videos: ${videos?.join(', ') || 'none'}`)
             resolve()
         }
         window.addEventListener('message', onMessage)
@@ -42,7 +47,41 @@ export function preloadPortfolio()
 
     document.body.appendChild(frame)
 
-    return { ready, reveal: () => reveal(frame) }
+    return { ready, log, reveal: () => reveal(frame) }
+}
+
+/**
+ * With ?debug in the game's URL: a timed list of handover events on screen,
+ * so a phone with no console can show what happened. Otherwise does nothing.
+ */
+function debugLog()
+{
+    if (!new URLSearchParams(location.search).has('debug')) return () => {}
+
+    const start = performance.now()
+    const panel = document.createElement('pre')
+    Object.assign(panel.style, {
+        position: 'fixed',
+        left: '8px',
+        bottom: '8px',
+        margin: '0',
+        padding: '6px 8px',
+        maxWidth: 'calc(100% - 16px)',
+        whiteSpace: 'pre-wrap',
+        font: '11px/1.4 monospace',
+        color: '#0f0',
+        background: 'rgba(0, 0, 0, 0.75)',
+        zIndex: '2000',
+        pointerEvents: 'none'
+    })
+    document.body.appendChild(panel)
+
+    return (text) =>
+    {
+        const line = `${((performance.now() - start) / 1000).toFixed(2)}s  ${text}`
+        console.info('[handover]', line)
+        panel.textContent += `${line}\n`
+    }
 }
 
 /** The portfolio takes over the tab: in front of the game, with its own URL and title. */

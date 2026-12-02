@@ -20,6 +20,8 @@ export class Input
          */
         this.locked = false
         this.touch = IS_TOUCH
+        /** The menu's look sensitivity: scales the mouse, drag-to-look and the look stick alike. */
+        this.lookScale = 1
         /** The touch joystick, -1..1 each way (y is forward). Zero when untouched. */
         this.stickX = 0
         this.stickY = 0
@@ -49,8 +51,8 @@ export class Input
         document.addEventListener('mousemove', (event) =>
         {
             if (!this.locked || this.touch) return
-            this.mouseDeltaX += event.movementX
-            this.mouseDeltaY += event.movementY
+            this.mouseDeltaX += event.movementX * this.lookScale
+            this.mouseDeltaY += event.movementY * this.lookScale
         })
     }
 
@@ -118,8 +120,8 @@ export class Input
     addLook(deltaX, deltaY)
     {
         if (!this.locked) return
-        this.mouseDeltaX += deltaX
-        this.mouseDeltaY += deltaY
+        this.mouseDeltaX += deltaX * this.lookScale
+        this.mouseDeltaY += deltaY * this.lookScale
     }
 
     setStick(x, y)

@@ -28,42 +28,61 @@
       true,
     );
 
-    whenReady().then(() => window.parent.postMessage({ type: 'portfolio-ready' }, '*'));
+    whenReady().then((videos) =>
+      window.parent.postMessage({ type: 'portfolio-ready', ms: Math.round(performance.now()), videos }, '*'),
+    );
   }
 
-  async function whenReady() {
+  /** Resolves with how each video counted as ready, for the game's ?debug readout. */
+  async function whenReady(): Promise<string[]> {
     if (document.readyState !== 'complete') {
       await new Promise((resolve) => window.addEventListener('load', resolve, { once: true }));
     }
     await document.fonts?.ready;
 
-    await Promise.all([
-      ...Array.from(document.querySelectorAll('video'), videoReady),
+    const [videos] = await Promise.all([
+      Promise.all(Array.from(document.querySelectorAll('video'), videoReady)),
       ...Array.from(document.images, (image) => image.decode().catch(() => {})),
     ]);
 
     // Two frames, so what was decoded has been painted at least once.
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    return videos;
   }
 
   /**
-   * Longest to wait on one video. iOS Safari buffers little ahead and may never
-   * fire canplaythrough (and in Low Power Mode it does not autoplay at all), so
-   * without this an iPhone never left the game's "loading...".
+   * Longest to wait on one video. In Low Power Mode iOS does not autoplay at
+   * all, so no video there ever gets going; this keeps the handover moving.
+   * It has to stay well under the game's own cap (PORTFOLIO_WAIT_SECONDS), or
+   * the game gives up before this message arrives.
    */
-  const VIDEO_WAIT_MS = 4000;
+  const VIDEO_WAIT_MS = 2500;
 
-  /** Resolves once the browser expects the video to play to the end without stalling, or gives up. */
-  function videoReady(video: HTMLVideoElement): Promise<void> {
+  /**
+   * Resolves once the video is playing, or could be (canplay), or gives up.
+   * Not canplaythrough: iOS Safari buffers little ahead and never fires it, so
+   * waiting on it always ran into the timeout and the game never heard in time.
+   * These videos are short muted loops, already playing behind the game's
+   * canvas, so being able to play now is enough.
+   */
+  function videoReady(video: HTMLVideoElement): Promise<string> {
     return new Promise((resolve) => {
       // No source, or a broken one, would never get there. Do not hold the game up for it.
-      if (!video.currentSrc && !video.src) return resolve();
-      if (video.error || video.readyState >= HTMLMediaElement.HAVE_ENOUGH_DATA) return resolve();
+      if (!video.currentSrc && !video.src) return resolve('no source');
+      if (video.error) return resolve('error');
+      if (video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) return resolve('already');
 
-      const done = () => resolve();
-      video.addEventListener('canplaythrough', done, { once: true });
-      video.addEventListener('error', done, { once: true });
-      setTimeout(done, VIDEO_WAIT_MS);
+      const timer = setTimeout(() => finish('timeout'), VIDEO_WAIT_MS);
+      const events = ['canplay', 'playing', 'error'];
+      function finish(how: string) {
+        clearTimeout(timer);
+        for (const name of events) video.removeEventListener(name, on);
+        resolve(how);
+      }
+      function on(event: Event) {
+        finish(event.type);
+      }
+      for (const name of events) video.addEventListener(name, on);
     });
   }
 </script>

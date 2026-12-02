@@ -301,6 +301,20 @@ export class Boundary
         this.loaded = loadModel ? this.#load() : Promise.resolve()
     }
 
+    /** Whether (x, z) is within `reach` metres of a wall section, measured across it. */
+    nearWall(x, z, reach = 15)
+    {
+        return this.layout.walls.some((wall) =>
+        {
+            const dx = x - wall.x
+            const dz = z - wall.z
+            // Local +Z runs along the section; local X is straight across it.
+            const along = dx * Math.sin(wall.yaw) + dz * Math.cos(wall.yaw)
+            const across = dx * Math.cos(wall.yaw) - dz * Math.sin(wall.yaw)
+            return Math.abs(along) <= PITCH / 2 && Math.abs(across) <= reach
+        })
+    }
+
     #load()
     {
         const loader = createGLTFLoader()
