@@ -61,7 +61,7 @@ const PORTFOLIO_FADE_IN_SECONDS = 0.6
  * ready, before handing over anyway with whatever has loaded. A phone may
  * never report a video as ready (see bert's GameHandoff).
  */
-const PORTFOLIO_WAIT_SECONDS = 30
+const PORTFOLIO_WAIT_SECONDS = 8
 const PLUNGE_SIDE = new THREE.Vector3(22, 0, 10)
 
 /**
@@ -969,9 +969,6 @@ export class Game
         {
             if (this.portfolioReady || this.portfolioWait >= PORTFOLIO_WAIT_SECONDS)
             {
-                this.portfolio.log(this.portfolioReady
-                    ? `handing over: ready after ${this.portfolioWait.toFixed(2)}s on "loading..."`
-                    : `handing over: gave up after ${PORTFOLIO_WAIT_SECONDS}s on "loading..."`)
                 this.diveFadeTime = 0
                 document.body.classList.remove('is-dive-loading')
             }
