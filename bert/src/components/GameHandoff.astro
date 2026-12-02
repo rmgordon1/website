@@ -28,9 +28,31 @@
       true,
     );
 
-    whenReady().then((videos) =>
-      window.parent.postMessage({ type: 'portfolio-ready', ms: Math.round(performance.now()), videos }, '*'),
-    );
+    report('script running');
+    let sent = false;
+    const send = (videos: string[]) => {
+      if (sent) return;
+      sent = true;
+      window.parent.postMessage({ type: 'portfolio-ready', ms: Math.round(performance.now()), videos }, '*');
+    };
+    whenReady().then(send);
+    // Whatever hangs, the game hears within READY_CAP_MS and can hand over.
+    setTimeout(() => {
+      if (!sent) report('cap reached, sending ready anyway');
+      send(['cap']);
+    }, READY_CAP_MS);
+  }
+
+  /**
+   * Longest the whole check may take before the game is told anyway. Under the
+   * game's own cap (PORTFOLIO_WAIT_SECONDS), which only starts counting once
+   * the dive's fire has burned, well after this page started loading.
+   */
+  const READY_CAP_MS = 3000;
+
+  /** Tells the game how far the check has got, for its ?debug readout. */
+  function report(stage: string) {
+    window.parent.postMessage({ type: 'portfolio-progress', stage, ms: Math.round(performance.now()) }, '*');
   }
 
   /** Resolves with how each video counted as ready, for the game's ?debug readout. */
@@ -38,15 +60,24 @@
     if (document.readyState !== 'complete') {
       await new Promise((resolve) => window.addEventListener('load', resolve, { once: true }));
     }
+    report('page loaded');
     await document.fonts?.ready;
+    report('fonts ready');
 
     const [videos] = await Promise.all([
       Promise.all(Array.from(document.querySelectorAll('video'), videoReady)),
       ...Array.from(document.images, (image) => image.decode().catch(() => {})),
     ]);
 
-    // Two frames, so what was decoded has been painted at least once.
-    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    report(`videos: ${videos.join(', ') || 'none'}`);
+
+    // Two frames, so what was decoded has been painted at least once. A frame
+    // the browser thinks is hidden may get no frames at all; 200 ms is plenty.
+    const painted = await Promise.race([
+      new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve('painted')))),
+      new Promise((resolve) => setTimeout(() => resolve('no frames in 200 ms'), 200)),
+    ]);
+    report(String(painted));
     return videos;
   }
 

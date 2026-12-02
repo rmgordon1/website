@@ -36,7 +36,18 @@ export function preloadPortfolio()
     {
         const onMessage = (event) =>
         {
-            if (event.source !== frame.contentWindow || event.data?.type !== 'portfolio-ready') return
+            const type = event.data?.type
+            if (typeof type === 'string' && type.startsWith('portfolio-') && event.source !== frame.contentWindow)
+            {
+                log(`ignored ${type}: not from the portfolio frame (origin ${event.origin})`)
+                return
+            }
+            if (type === 'portfolio-progress')
+            {
+                log(`portfolio: ${event.data.stage} (its clock ${event.data.ms} ms)`)
+                return
+            }
+            if (event.source !== frame.contentWindow || type !== 'portfolio-ready') return
             window.removeEventListener('message', onMessage)
             const { ms, videos } = event.data
             log(`portfolio ready (its own clock ${ms ?? '?'} ms); videos: ${videos?.join(', ') || 'none'}`)
@@ -45,6 +56,7 @@ export function preloadPortfolio()
         window.addEventListener('message', onMessage)
     })
 
+    frame.addEventListener('load', () => log('frame load event'))
     document.body.appendChild(frame)
 
     return { ready, log, reveal: () => reveal(frame) }
