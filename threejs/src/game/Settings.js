@@ -5,6 +5,8 @@
  * to the ride and reset with the page, as before.
  */
 
+import { IS_TOUCH } from './Input.js'
+
 const STORAGE_KEY = 'bert-settings'
 
 export const SENSITIVITY = { min: 0.3, max: 2.5, step: 0.1, default: 1 }
@@ -33,11 +35,17 @@ function browserStorage()
 
 export class Settings
 {
-    constructor(storage = browserStorage())
+    /**
+     * @param defaultQuality Until the visitor picks one: low on a phone or
+     *   tablet (touch screen, no mouse), high everywhere else.
+     */
+    constructor(storage = browserStorage(), defaultQuality = IS_TOUCH ? 'low' : 'high')
     {
         this.storage = storage
         this.sensitivity = SENSITIVITY.default
-        this.quality = 'high'
+        this.quality = defaultQuality
+        /** Only a quality the visitor picked is saved; otherwise the device's default applies. */
+        this.qualityChosen = false
         /** Whether the Matrix sky is up. Only offered once it has been unlocked. */
         this.matrixSky = false
         this.#load()
@@ -55,6 +63,7 @@ export class Settings
     {
         if (!QUALITIES.includes(quality)) return
         this.quality = quality
+        this.qualityChosen = true
         this.#save()
     }
 
@@ -71,7 +80,11 @@ export class Settings
             const saved = JSON.parse(this.storage?.getItem(STORAGE_KEY) ?? 'null')
             if (!saved) return
             if (saved.sensitivity !== undefined) this.setSensitivity(saved.sensitivity)
-            if (QUALITIES.includes(saved.quality)) this.quality = saved.quality
+            if (QUALITIES.includes(saved.quality))
+            {
+                this.quality = saved.quality
+                this.qualityChosen = true
+            }
             this.matrixSky = saved.matrixSky === true
         }
         catch {}
@@ -81,7 +94,11 @@ export class Settings
     {
         try
         {
-            this.storage?.setItem(STORAGE_KEY, JSON.stringify({ sensitivity: this.sensitivity, quality: this.quality, matrixSky: this.matrixSky }))
+            this.storage?.setItem(STORAGE_KEY, JSON.stringify({
+                sensitivity: this.sensitivity,
+                quality: this.qualityChosen ? this.quality : undefined,
+                matrixSky: this.matrixSky
+            }))
         }
         catch {}
     }

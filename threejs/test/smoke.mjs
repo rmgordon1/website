@@ -15,6 +15,8 @@ import { LAP_MIN_SECONDS } from '../src/game/PlayerName.js'
 import { formatLap } from '../src/game/HUD.js'
 import { BrickWall, brickSlots, sphereSlots, BRICK } from '../src/world/BrickWall.js'
 import { DockBeacons } from '../src/world/DockBeacons.js'
+import { Skull, SKULL_BOTTOM, SKULL_CENTER, SKULL_RADIUS } from '../src/world/Skull.js'
+import { MAX_ALTITUDE } from '../src/entities/Elephant.js'
 import { Boundary, FOOT_Y, OUTPOST_TOP, PITCH, WALL_TOP, boundaryLayout } from '../src/world/Boundary.js'
 import { fitToEnvelope, solidifyTusks } from '../src/entities/elephantModel.js'
 import { EyeFire, PURPLE_FLAME } from '../src/entities/EyeFire.js'
@@ -1491,12 +1493,25 @@ group('Achievements and settings', () =>
     check('the Matrix sky starts off', settingsBack.matrixSky === false)
     settingsBack.setMatrixSky(true)
     check('and is remembered once turned on', new Settings(settingsStore).matrixSky === true)
+    const phoneStore = memory()
+    const phone = new Settings(phoneStore, 'low')
+    check('a phone starts on low graphics', phone.quality === 'low')
+    phone.setSensitivity(1.5)
+    check('changing something else does not pin that default', new Settings(phoneStore, 'high').quality === 'high')
+    phone.setQuality('high')
+    check('but a quality picked on purpose is kept', new Settings(phoneStore, 'low').quality === 'high')
     check('Demolition names its reward', ACHIEVEMENTS.find((entry) => entry.id === 'demolition')?.reward?.includes('Matrix sky'))
 
     const boundary = new Boundary({ loadModel: false })
     const wall = boundary.layout.walls[0]
     check('right at a wall section is near the wall', boundary.nearWall(wall.x, wall.z))
     check('the middle of the course is not', !boundary.nearWall(-151, 0))
+    check('the middle of the course is not outside the wall', !boundary.outside(-151, 0))
+    check('nor is the top of a wall section', !boundary.outside(wall.x, wall.z))
+    const across = { x: Math.cos(wall.yaw), z: -Math.sin(wall.yaw) }
+    const sides = [1, -1].map((sign) => boundary.outside(wall.x + across.x * 40 * sign, wall.z + across.z * 40 * sign))
+    check('40 m past it is, and 40 m short of it is not', sides.filter(Boolean).length === 1, String(sides))
+    check('far past the +x end is outside', boundary.outside(-151 + 600, 0))
 })
 
 group('The starting ball blows apart', () =>
@@ -1513,6 +1528,34 @@ group('The starting ball blows apart', () =>
     for (let step = 0; step < 40; step++) ball.update(0.1, null)
     check('and the ball is gone a few seconds later', ball.bricks.every((brick) => !brick.alive),
         String(ball.bricks.filter((brick) => brick.alive).length))
+})
+
+group('The giant skull', () =>
+{
+    check('hangs above the outposts', SKULL_BOTTOM > OUTPOST_TOP + 10, `${SKULL_BOTTOM} vs ${OUTPOST_TOP.toFixed(1)}`)
+    check('but its chin is within the elephant\'s reach', SKULL_BOTTOM < MAX_ALTITUDE - 5)
+
+    const skull = new Skull({ loadModel: false })
+    const face = new THREE.Vector3()
+    const toward = (focus) => face.set(0, 0, 1).applyQuaternion(skull.group.quaternion).dot(focus.clone().sub(SKULL_CENTER).normalize())
+
+    const below = new THREE.Vector3(SKULL_CENTER.x + 120, 0, SKULL_CENTER.z + 60)
+    skull.update(1 / 60, below)
+    check('snaps to face the player on the first frame', toward(below) > 0.999, toward(below).toFixed(4))
+
+    const behind = new THREE.Vector3(SKULL_CENTER.x - 120, 20, SKULL_CENTER.z - 60)
+    skull.update(1 / 60, behind)
+    check('then turns slowly, not at once', toward(behind) < 0.5, toward(behind).toFixed(3))
+    for (let frame = 0; frame < 240; frame++) skull.update(1 / 60, behind)
+    check('and is staring at them a few seconds later', toward(behind) > 0.999, toward(behind).toFixed(4))
+
+    // Its collider against the elephant's plan-box test: a point inside the sphere at her ceiling.
+    const [solid] = skull.colliders
+    const local = solid.worldToLocal(SKULL_CENTER.x + 5, SKULL_CENTER.z)
+    const inside = solid.walls.some((box) => box.containsPoint(new THREE.Vector3(local.x, MAX_ALTITUDE - 2, local.z)))
+    check('is solid where she can reach it', inside)
+    const clear = solid.walls.every((box) => !box.containsPoint(new THREE.Vector3(SKULL_RADIUS + 1, SKULL_CENTER.y, 0)))
+    check('and clear just outside its sphere', clear)
 })
 
 console.log(`\n${checks - failures}/${checks} checks passed`)

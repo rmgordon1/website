@@ -47,7 +47,7 @@ export class HUD
         /** Told whenever the prompt changes (the touch action button shows it). */
         this.onPromptChange = null
         this.controlMode = 'walking'
-        this.pitchInverted = false
+        this.pitchInverted = true
 
         this.prompt = null
         this.course = null

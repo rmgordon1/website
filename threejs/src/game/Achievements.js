@@ -6,7 +6,7 @@
  */
 
 /** Lap times, in seconds, for the three speed achievements. */
-export const LAP_GOALS = { minute: 60, quick: 45, blazing: 30 }
+export const LAP_GOALS = { minute: 60, quick: 45, blazing: 35 }
 
 /** Laps in total for "Ten Laps". */
 export const LAP_TARGET = 10
@@ -17,29 +17,28 @@ export const BOOST_SECONDS = 10
 /** Share of the starting ball's bricks to knock out for "Demolition". The rest are then blown away. */
 export const DEMOLITION_SHARE = 0.7
 
-export const ACHIEVEMENT_GROUPS = ['racing', 'exploring', 'elephant']
-
 export const ACHIEVEMENTS = [
-    { id: 'first-lap', group: 'racing', name: 'First Lap', description: 'Finish a lap.' },
-    { id: 'lap-minute', group: 'racing', name: 'Under a Minute', description: `Lap in under ${LAP_GOALS.minute} seconds.` },
-    { id: 'lap-quick', group: 'racing', name: 'Quick', description: `Lap in under ${LAP_GOALS.quick} seconds.` },
-    { id: 'lap-blazing', group: 'racing', name: 'Blazing', description: `Lap in under ${LAP_GOALS.blazing} seconds.` },
-    { id: 'top-ten', group: 'racing', name: 'On the Board', description: 'Place in the top 10 on the leaderboard.' },
-    { id: 'clean-lap', group: 'racing', name: 'Clean Lap', description: 'Finish a lap without touching a hoop.' },
-    { id: 'ten-laps', group: 'racing', name: 'Ten Laps', description: `Finish ${LAP_TARGET} laps in total.` },
+    { id: 'first-lap', name: 'Tusk Rider', description: 'Finish a circuit.' },
+    { id: 'lap-minute', name: 'Minuteman', description: `Lap in under ${LAP_GOALS.minute} seconds.` },
+    { id: 'lap-quick', name: 'Psychic Sadler', description: `Lap in under ${LAP_GOALS.quick} seconds.` },
+    { id: 'lap-blazing', name: 'Psychonaut', description: `Lap in under ${LAP_GOALS.blazing} seconds.` },
+    { id: 'top-ten', name: 'On the Board', description: 'Place in the top 10 on the leaderboard.' },
+    { id: 'clean-lap', name: 'Clinical', description: 'Finish a lap without touching a hoop.' },
+    { id: 'ten-laps', name: 'Practice Makes Perfect', description: `Finish ${LAP_TARGET} laps in total.` },
 
-    { id: 'breakout', group: 'exploring', name: 'The Red Pill', description: 'Break out of the brick ball at the start.' },
-    { id: 'demolition', group: 'exploring', name: 'The ONE', description: `It's a Secret!`, reward: 'Matrix sky unlocked in settings' },
-    { id: 'north-castle', group: 'exploring', name: 'North Castle', description: 'Go inside the north castle.' },
-    { id: 'south-castle', group: 'exploring', name: 'South Castle', description: 'Go inside the south castle.' },
-    { id: 'the-edge', group: 'exploring', name: 'The Edge', description: 'Reach the outer wall.' },
-    { id: 'ceiling', group: 'exploring', name: 'Ceiling', description: 'Fly as high as she can go.' },
-    { id: 'dive', group: 'exploring', name: 'Dive', description: 'Board the submarine.' },
+    { id: 'breakout', name: 'You are the ONE', description: 'Break out of the matrix.' },
+    // `struck`: a word of the name shown crossed out ("There is no ~~spoon~~ brick").
+    { id: 'demolition', name: 'There is no spoon brick', struck: 'spoon', description: 'Free yourself from the illusion', reward: 'Matrix sky unlocked in settings' },
+    { id: 'north-castle', name: 'North Castle', description: 'Go inside the north castle.' },
+    { id: 'south-castle', name: 'South Castle', description: 'Go inside the south castle.' },
+    { id: 'the-edge', name: 'Edge of the World', description: 'What lies beyond?' },
+    { id: 'ceiling', name: 'Stairway to Heaven', description: 'Fly as high as she can go.' },
+    { id: 'dive', name: '10,000 Leagues Under the Sky', description: 'Dive in the submarine.' },
 
-    { id: 'saddle-up', group: 'elephant', name: 'Saddle Up', description: 'Climb back on after stepping off.' },
-    { id: 'bail-out', group: 'elephant', name: 'Bail Out', description: 'Step off her in mid-air.' },
-    { id: 'from-the-saddle', group: 'elephant', name: 'From the Saddle', description: 'Fly a whole lap in the seat view.' },
-    { id: 'full-throttle', group: 'elephant', name: 'Full Throttle', description: `Hold boost for ${BOOST_SECONDS} seconds.` }
+    { id: 'saddle-up', name: 'Back on the Saddle', description: 'Get back on the elephant' },
+    { id: 'bail-out', name: 'Hoofing it', description: 'Dismount the elephant' },
+    { id: 'from-the-saddle', name: 'POV: Youre riding an elephant', description: 'Fly a whole lap in the seat view.' },
+    { id: 'full-throttle', name: "Giving 'er all she's got", description: `Hold boost for ${BOOST_SECONDS} seconds.` }
 ]
 
 const STORAGE_KEY = 'bert-achievements'

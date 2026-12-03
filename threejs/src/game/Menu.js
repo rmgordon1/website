@@ -1,4 +1,4 @@
-import { ACHIEVEMENTS, ACHIEVEMENT_GROUPS } from './Achievements.js'
+import { ACHIEVEMENTS } from './Achievements.js'
 import { SENSITIVITY } from './Settings.js'
 import { PORTFOLIO_URL } from '../config.js'
 
@@ -36,6 +36,7 @@ export class Menu
         this.qualityToggle = document.querySelector('[data-quality-toggle]')
         this.resetButton = document.querySelector('[data-reset-achievements]')
         this.matrixSkyRow = document.querySelector('[data-matrix-sky-row]')
+        this.matrixSkyLabel = document.querySelector('[data-matrix-sky-label]')
         this.matrixSkyToggle = document.querySelector('[data-matrix-sky-toggle]')
         this.toast = document.querySelector('[data-toast]')
         this.toastQueue = []
@@ -63,19 +64,22 @@ export class Menu
     }
 
     /**
-     * The Matrix sky row: there once "Demolition" is earned, and reading the
-     * saved setting. A reset takes the row away, and the sky with it.
+     * The Matrix sky row: always listed, but ??? and switched off until
+     * "Demolition" is earned. Unlocked, it reads the saved setting. A reset
+     * locks it again, and takes the sky with it.
      */
     showMatrixSky()
     {
         const unlocked = this.achievements.has('demolition')
-        this.matrixSkyRow.hidden = !unlocked
         if (!unlocked && this.settings.matrixSky)
         {
             this.settings.setMatrixSky(false)
             this.onMatrixSky(false)
         }
-        this.matrixSkyToggle.textContent = this.settings.matrixSky ? 'on' : 'off'
+        this.matrixSkyRow.classList.toggle('is-locked', !unlocked)
+        this.matrixSkyLabel.textContent = unlocked ? 'matrix sky' : '???'
+        this.matrixSkyToggle.disabled = !unlocked
+        this.matrixSkyToggle.textContent = unlocked ? (this.settings.matrixSky ? 'on' : 'off') : '???'
     }
 
     #setupMatrixSky()
@@ -98,49 +102,41 @@ export class Menu
     {
         const { achievements } = this
         this.count.textContent = `${achievements.count}/${achievements.total}`
-        this.list.replaceChildren(...ACHIEVEMENT_GROUPS.map((group) =>
+        const list = document.createElement('ul')
+        list.className = 'achievements'
+
+        for (const entry of ACHIEVEMENTS)
         {
-            const section = document.createElement('div')
-            section.className = 'menu__group'
+            const earned = achievements.has(entry.id)
+            const item = document.createElement('li')
+            item.className = earned ? 'achievement is-earned' : 'achievement'
 
-            const heading = document.createElement('h2')
-            heading.textContent = group
-            const list = document.createElement('ul')
-            list.className = 'achievements'
+            const mark = document.createElement('span')
+            mark.className = 'achievement__mark'
+            mark.setAttribute('aria-hidden', 'true')
+            mark.textContent = earned ? '★' : '☆'
 
-            for (const entry of ACHIEVEMENTS.filter((achievement) => achievement.group === group))
+            const text = document.createElement('span')
+            const name = document.createElement('strong')
+            name.append(achievementName(entry))
+            const description = document.createElement('small')
+            description.textContent = entry.description
+            text.append(name, description)
+            // The reward stays a surprise until it is earned (the toast announces it then).
+            if (entry.reward && earned)
             {
-                const earned = achievements.has(entry.id)
-                const item = document.createElement('li')
-                item.className = earned ? 'achievement is-earned' : 'achievement'
-
-                const mark = document.createElement('span')
-                mark.className = 'achievement__mark'
-                mark.setAttribute('aria-hidden', 'true')
-                mark.textContent = earned ? '★' : '☆'
-
-                const text = document.createElement('span')
-                const name = document.createElement('strong')
-                name.textContent = entry.name
-                const description = document.createElement('small')
-                description.textContent = entry.description
-                text.append(name, description)
-                if (entry.reward)
-                {
-                    const reward = document.createElement('small')
-                    reward.className = 'achievement__reward'
-                    reward.textContent = `Reward: ${entry.reward}.`
-                    text.append(reward)
-                }
-
-                item.append(mark, text)
-                item.setAttribute('aria-label', `${entry.name}: ${entry.description} ${earned ? 'Earned.' : 'Not yet earned.'}`)
-                list.append(item)
+                const reward = document.createElement('small')
+                reward.className = 'achievement__reward'
+                reward.textContent = `Reward: ${entry.reward}.`
+                text.append(reward)
             }
 
-            section.append(heading, list)
-            return section
-        }))
+            item.append(mark, text)
+            item.setAttribute('aria-label', `${spokenName(entry)}: ${entry.description} ${earned ? 'Earned.' : 'Not yet earned.'}`)
+            list.append(item)
+        }
+
+        this.list.replaceChildren(list)
     }
 
     #setupSensitivity()
@@ -223,8 +219,11 @@ export class Menu
         const label = document.createElement('small')
         label.textContent = 'achievement unlocked'
         const name = document.createElement('strong')
-        name.textContent = achievement.name
-        this.toast.append(label, name)
+        name.append(achievementName(achievement))
+        const description = document.createElement('span')
+        description.className = 'toast__description'
+        description.textContent = achievement.description
+        this.toast.append(label, name, description)
         if (achievement.reward)
         {
             const reward = document.createElement('span')
@@ -241,4 +240,23 @@ export class Menu
             this.toastTimer = setTimeout(() => this.#nextToast(), 450)
         }, TOAST_MS)
     }
+}
+
+/** An achievement's name, with its `struck` word (if any) crossed out. */
+function achievementName({ name, struck })
+{
+    const at = struck ? name.indexOf(struck) : -1
+    if (at < 0) return document.createTextNode(name)
+
+    const crossed = document.createElement('s')
+    crossed.textContent = struck
+    const fragment = document.createDocumentFragment()
+    fragment.append(name.slice(0, at), crossed, name.slice(at + struck.length))
+    return fragment
+}
+
+/** The name as it reads aloud: a crossed-out word is left out. */
+function spokenName({ name, struck })
+{
+    return struck ? name.replace(struck, '').replace(/\s+/g, ' ').trim() : name
 }

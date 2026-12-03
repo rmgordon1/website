@@ -34,8 +34,8 @@ export const PITCH = EXPORT_PITCH * SCALE
  * outermost hoops and castles. Three would cut that to under 10 m; two runs
  * the wall through the course.
  */
-const CENTER_X = -151
-const CENTER_Z = 0
+export const CENTER_X = -151
+export const CENTER_Z = 0
 const SEMI_X = 250
 const SEMI_Z = 160
 const SECTIONS_PER_QUARTER = 4
@@ -299,6 +299,24 @@ export class Boundary
          * shaders then rather than stutter the first time it comes into view.
          */
         this.loaded = loadModel ? this.#load() : Promise.resolve()
+    }
+
+    /**
+     * Whether (x, z) is out past the wall: outside the ring of straight
+     * sections joining the outposts, and clear of the stone itself, so it
+     * does not count while she is still over the top of it.
+     */
+    outside(x, z)
+    {
+        const ring = this.layout.outposts
+        let inside = false
+        for (let index = 0, previous = ring.length - 1; index < ring.length; previous = index++)
+        {
+            const a = ring[index]
+            const b = ring[previous]
+            if ((a.z > z) !== (b.z > z) && x < a.x + (z - a.z) * (b.x - a.x) / (b.z - a.z)) inside = !inside
+        }
+        return !inside && !this.nearWall(x, z)
     }
 
     /** Whether (x, z) is within `reach` metres of a wall section, measured across it. */

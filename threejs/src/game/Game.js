@@ -10,6 +10,7 @@ import { Castle, CASTLE, CASTLE_RING, LEADERBOARD_LAPS, MAIN_YAW, voxelSweepSphe
 import { Interior } from '../world/Interior.js'
 import { HOOP_COUNT, Racetrack, START_HOOP } from '../world/Racetrack.js'
 import { Boundary } from '../world/Boundary.js'
+import { Skull } from '../world/Skull.js'
 import { CHEATER_BURST, Confetti } from '../world/Confetti.js'
 import { BrickWall, sphereSlots } from '../world/BrickWall.js'
 import { MatrixSky } from '../world/matrixBricks.js'
@@ -111,8 +112,8 @@ export class Game
         this.elapsed = 0
         this.state = 'walking'
         this.helmView = false
-        /** While riding, W lowers the nose and S raises it (off: W raises it). */
-        this.invertPitch = false
+        /** While riding, W lowers the nose and S raises it (off: W raises it). On at start. */
+        this.invertPitch = true
 
         // Every loader reports to three's default manager. Busy from its
         // first file until the last one in flight has finished.
@@ -560,19 +561,12 @@ export class Game
         /** The wall and outposts round the whole course. */
         this.boundary = new Boundary()
         this.scene.add(this.boundary.group)
-        // The wall usually arrives after the intro has built every shader.
-        // Build its own as soon as it is in, so the first sight of it does
-        // not hitch. compile skips hidden objects, and the intro hides the
-        // world, so it is shown just for the (synchronous) traversal.
-        this.boundary.loaded.then(() =>
-        {
-            const group = this.boundary.group
-            const wasVisible = group.visible
-            group.visible = true
-            const compiling = this.renderer.compileAsync(group, this.camera, this.scene)
-            group.visible = wasVisible
-            return compiling
-        }).catch(() => {})
+        this.#compileWhenLoaded(this.boundary)
+
+        /** The giant skull over the middle of the course, always staring at the player. */
+        this.skull = new Skull()
+        this.scene.add(this.skull.group)
+        this.#compileWhenLoaded(this.skull)
 
         this.confetti = new Confetti()
         this.scene.add(this.confetti.group)
@@ -589,7 +583,7 @@ export class Game
         this.elephant = new Elephant(berth, {
             yaw: elephantYaw,
             floor: (x, z, ceiling) => this.#surfaceAt(x, z, ceiling),
-            castles: [this.castle, ...this.outerCastles, ...this.racetrack.colliders, ...this.boundary.colliders]
+            castles: [this.castle, ...this.outerCastles, ...this.racetrack.colliders, ...this.boundary.colliders, ...this.skull.colliders]
         })
         this.scene.add(this.elephant.group, this.elephant.effects)
 
@@ -608,6 +602,24 @@ export class Game
             spawnYaw: this.homeYaw,
             voidY: this.homeVoid
         }, this.homeSpawn.clone())
+    }
+
+    /**
+     * The wall and the skull usually arrive after the intro has built every
+     * shader. Build theirs as soon as they are in, so the first sight of them
+     * does not hitch. compile skips hidden objects, and the intro hides the
+     * world, so the group is shown just for the (synchronous) traversal.
+     */
+    #compileWhenLoaded({ group, loaded })
+    {
+        loaded.then(() =>
+        {
+            const wasVisible = group.visible
+            group.visible = true
+            const compiling = this.renderer.compileAsync(group, this.camera, this.scene)
+            group.visible = wasVisible
+            return compiling
+        }).catch(() => {})
     }
 
     start()
@@ -853,10 +865,9 @@ export class Game
         this.racetrack.update(delta, this.elapsed)
         this.confetti.update(delta)
         this.dockBeacons.update(delta, this.state === 'riding')
+        this.skull.update(delta, this.#focusPosition())
         this.startCube?.update(delta, this.elephant)
         this.#checkBreakout(delta)
-        if (this.state === 'walking' && this.boundary.nearWall(this.player.position.x, this.player.position.z))
-            this.achievements.unlock('the-edge')
 
         if (this.state === 'diving') this.#updateSubCamera(delta)
 
@@ -1059,6 +1070,7 @@ export class Game
         this.castle.update(delta)
         for (const castle of this.outerCastles) castle.update(delta)
         this.racetrack.update(delta, this.elapsed)
+        this.skull.update(delta, this.#focusPosition())
         this.hud.update(delta)
         this.environment.update(this.#focusPosition())
     }
@@ -1346,7 +1358,7 @@ export class Game
 
         const position = this.elephant.position
         if (position.y >= MAX_ALTITUDE - 0.5) this.achievements.unlock('ceiling')
-        if (this.boundary.nearWall(position.x, position.z)) this.achievements.unlock('the-edge')
+        if (this.boundary.outside(position.x, position.z)) this.achievements.unlock('the-edge')
     }
 
     /** A lap that counted (not a cheat): its time, how it was flown, and the running total. */

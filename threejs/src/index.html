@@ -44,11 +44,11 @@
             </ul>
             <ul data-controls-ride class="is-inactive">
                 <li><kbd>A</kbd><kbd>D</kbd><span>Steer</span></li>
-                <li><kbd>W</kbd><kbd>S</kbd><span data-aim-label>Aim up / down</span></li>
+                <li><kbd>W</kbd><kbd>S</kbd><span data-aim-label>Aim down / up</span></li>
                 <li><kbd>Shift</kbd><span>Fly faster</span></li>
                 <li><kbd>Space</kbd><span>Fly forward</span></li>
                 <li><kbd>E</kbd><span>Dismount</span></li>
-                <li><kbd>I</kbd><span data-invert-label>Invert up / down</span></li>
+                <li><kbd>I</kbd><span data-invert-label>Invert up / down · on</span></li>
                 <li><kbd>V</kbd><span>Switch between first and third person</span></li>
                 <li><kbd>H</kbd><span>Hide this panel</span></li>
                 <li><kbd>Esc</kbd><span>Release the mouse</span></li>
@@ -112,7 +112,7 @@
                             <li><span><kbd>Shift</kbd></span>sprint</li>
                             <li><span><kbd>Space</kbd></span>jump</li>
                             <li><span><kbd>Mouse</kbd></span>look around</li>
-                            <li><span><kbd>E</kbd></span>mount the elephant, open a door, board the submarine</li>
+                            <li><span><kbd>E</kbd></span>interact</li>
                         </ul>
                     </div>
                     <div>
@@ -165,7 +165,7 @@
                     </li>
                     <li>
                         <span>invert up / down</span>
-                        <button type="button" data-invert-toggle>off</button>
+                        <button type="button" data-invert-toggle>on</button>
                     </li>
                     <li>
                         <label for="look-sensitivity">look sensitivity</label>
@@ -173,11 +173,6 @@
                             <input id="look-sensitivity" type="range" data-sensitivity>
                             <output data-sensitivity-value></output>
                         </span>
-                    </li>
-                    <!-- Offered once "Demolition" is earned. -->
-                    <li data-matrix-sky-row hidden>
-                        <span>matrix sky</span>
-                        <button type="button" data-matrix-sky-toggle>off</button>
                     </li>
                     <li>
                         <span>graphics</span>
@@ -189,6 +184,18 @@
                     </li>
                 </ul>
                 <p class="menu__note">Graphics "low" draws fewer pixels and a smaller shadow map, for phones that struggle. Settings and achievements are saved on this browser only.</p>
+
+                <!-- Settings that secrets unlock. Always listed; a row reads ??? until it is earned. -->
+                <div class="menu__secrets">
+                    <h2>secrets</h2>
+                    <ul class="menu__settings">
+                        <!-- Unlocked by "Demolition". -->
+                        <li data-matrix-sky-row>
+                            <span data-matrix-sky-label>???</span>
+                            <button type="button" data-matrix-sky-toggle disabled>???</button>
+                        </li>
+                    </ul>
+                </div>
             </section>
 
             <section class="menu__page" role="tabpanel" data-menu-page="about" hidden>
@@ -206,7 +213,7 @@
         </div>
     </div>
 
-    <!-- An achievement just earned. Slides in at the top for a few seconds. -->
+    <!-- An achievement just earned. Pops up centred on screen for a few seconds. -->
     <div class="toast" data-toast aria-live="polite"></div>
 
     <script type="module" src="./script.js"></script>

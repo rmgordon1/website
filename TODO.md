@@ -28,7 +28,8 @@ Things deferred during the three.js merge (2026-11-18). Not urgent; do later.
 - [x] Mobile / touch compatibility for the three.js game (`threejs/src/game/TouchControls.js`; still needs a real-iPhone play-test)
 - [x] Pause menu with controls, achievements, settings and about (`threejs/src/game/Menu.js`)
 - [ ] Replace the placeholder bio and social links in the menu's About tab (`threejs/src/index.html`)
-- [ ] Play-test the menu, achievements and Matrix sky in a real browser, then commit
+- [ ] Play-test the menu, achievements and Matrix sky in a real browser (first version committed in `5667d4c`)
+- [ ] Commit the 2 Dec menu polish: Matrix-themed names, "secrets" settings section, low graphics by default on touch (`Menu.js`, `Settings.js`, `Achievements.js`)
 - [ ] Test the portfolio handover on a real iPhone (deploy `bert/` first)
 - [x] Link from the three.js game to the portfolio ("portfolio" button on the name and paused screens, with the loading animation)
 - [ ] (Maybe) portfolio project card linking to the game

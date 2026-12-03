@@ -13,7 +13,7 @@
  */
 import BaseLayout from '../layouts/BaseLayout.astro';
 import TransparentVideo from './TransparentVideo.astro';
-import { mediaUrl, url } from '../config/site';
+import { mediaUrl } from '../config/site';
 
 // Each clip has a WebM (Chrome/Firefox) and HEVC mp4 (Safari/iOS) on CloudFront.
 // TransparentVideo picks the right URL from the User-Agent.
@@ -65,12 +65,6 @@ const showdownHevc = mediaUrl('/homepage/final_showdown_reverse.mp4');
     hevcSrc={bgHevc}
     alt="Sci-fi cockpit control panel"
   />
-
-  <main class="home">
-    <nav class="home__nav" aria-label="Primary">
-      <a class="home__link" href={url('/projects')}>Projects</a>
-    </nav>
-  </main>
 
   </div>
   </div>
@@ -174,33 +168,5 @@ const showdownHevc = mediaUrl('/homepage/final_showdown_reverse.mp4');
     --y: 21%;
     --w: 12.5%;
     --h: 19%;
-  }
-
-  /* ---- Foreground content --------------------------------------------- */
-  .home {
-    position: relative;
-    display: flex;
-    align-items: flex-end;
-    height: 100%;
-    padding: 3rem;
-  }
-
-  .home__nav {
-    display: flex;
-    gap: 2rem;
-  }
-
-  .home__link {
-    font-size: 1.25rem;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    padding-bottom: 2px;
-    border-bottom: 1px solid transparent;
-    transition: border-color 0.2s ease;
-  }
-
-  .home__link:hover,
-  .home__link:focus-visible {
-    border-color: currentColor;
   }
 </style>
