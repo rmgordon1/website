@@ -21,15 +21,21 @@ export function assetUrl(path)
  * version, so tools/copy-draco.mjs copies it out of node_modules/three into
  * static/draco/ before every dev run and build.
  */
-export const DRACO_PATH = import.meta.env?.VITE_DRACO_PATH ?? '/draco/'
+export const DRACO_PATH = import.meta.env?.VITE_DRACO_PATH ?? `${import.meta.env?.BASE_URL ?? '/'}draco/`
 
 /**
- * The portfolio. In production nginx serves it next to the game, at
- * /portfolio/. In `npm run dev` there is no portfolio on Vite's server, so
- * it points at the Astro dev server (`npm run dev` in bert/, port 3000).
+ * The rest of the site (bert/, Astro). In production nginx serves it on this
+ * origin, next to the game. In `npm run dev` there is none on Vite's server,
+ * so it points at the Astro dev server (`npm run dev` in bert/, port 3000).
  */
-export const PORTFOLIO_URL = import.meta.env?.VITE_PORTFOLIO_URL
-    ?? (import.meta.env?.DEV ? `http://${location.hostname}:3000/portfolio/` : '/portfolio/')
+const SITE_ORIGIN = import.meta.env?.VITE_SITE_ORIGIN
+    ?? (import.meta.env?.DEV ? `http://${location.hostname}:3000` : '')
+
+/** The cockpit landing page. The dive at the end of the game hands over to it. */
+export const HOME_URL = `${SITE_ORIGIN}/home`
+
+/** The portfolio page (the pause menu's "go to the portfolio" button). */
+export const PORTFOLIO_URL = `${SITE_ORIGIN}/portfolio`
 
 /**
  * The game's API (player names and best laps). nginx forwards /api/ to the

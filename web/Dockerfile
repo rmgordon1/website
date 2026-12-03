@@ -1,5 +1,6 @@
-# The public site: the three.js game at /, the Astro portfolio at /portfolio/,
-# and /api/ forwarded to the api container. Build from the repo root:
+# The public site: the Astro site at the top level (/ is a loading screen
+# that hands over to /home), the three.js game at /elephant-simulator/, and
+# /api/ forwarded to the api container. Build from the repo root:
 #   docker compose build web
 
 # ---- the game (Vite) --------------------------------------------------------
@@ -10,7 +11,7 @@ RUN npm ci
 COPY threejs/ ./
 RUN npm run build
 
-# ---- the portfolio (Astro, static, base /portfolio) -------------------------
+# ---- the site (Astro, static, base /) ---------------------------------------
 FROM node:22-alpine AS portfolio
 WORKDIR /build/bert
 COPY bert/package.json bert/package-lock.json ./
@@ -21,5 +22,5 @@ RUN npm run build
 # ---- nginx ------------------------------------------------------------------
 FROM nginx:1.27-alpine
 COPY web/nginx.conf /etc/nginx/conf.d/default.conf
-COPY --from=game /build/threejs/dist/ /usr/share/nginx/html/
-COPY --from=portfolio /build/bert/dist/ /usr/share/nginx/html/portfolio/
+COPY --from=portfolio /build/bert/dist/ /usr/share/nginx/html/
+COPY --from=game /build/threejs/dist/ /usr/share/nginx/html/elephant-simulator/

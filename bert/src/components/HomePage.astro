@@ -13,7 +13,7 @@
  */
 import BaseLayout from '../layouts/BaseLayout.astro';
 import TransparentVideo from './TransparentVideo.astro';
-import { mediaUrl } from '../config/site';
+import { gameUrl, mediaUrl, url } from '../config/site';
 
 // Each clip has a WebM (Chrome/Firefox) and HEVC mp4 (Safari/iOS) on CloudFront.
 // TransparentVideo picks the right URL from the User-Agent.
@@ -25,6 +25,7 @@ const portfolioWebm = mediaUrl('/homepage/final_portfolio_reverse.webm');
 const portfolioHevc = mediaUrl('/homepage/final_portfolio_reverse.mp4');
 const showdownWebm = mediaUrl('/homepage/final_showdown_reverse.webm');
 const showdownHevc = mediaUrl('/homepage/final_showdown_reverse.mp4');
+const game = gameUrl(Astro.url.hostname);
 ---
 
 <BaseLayout title="Bert">
@@ -36,9 +37,10 @@ const showdownHevc = mediaUrl('/homepage/final_showdown_reverse.mp4');
 
   {/* Hotspots come first in the DOM so the CSS `~` sibling selector can link
       each hovered hotspot to its screen video. Paint order is controlled by
-      z-index, not DOM order, so these still render on top. */}
-  <div class="screen-hotspot screen-hotspot--portfolio" aria-hidden="true"></div>
-  <div class="screen-hotspot screen-hotspot--showdown" aria-hidden="true"></div>
+      z-index, not DOM order, so these still render on top. Each one is the
+      link to its screen's page. */}
+  <a class="screen-hotspot screen-hotspot--portfolio" href={url('/portfolio')} aria-label="Portfolio"></a>
+  <a class="screen-hotspot screen-hotspot--showdown" href={url('/showdown')} aria-label="Pokémon Showdown"></a>
 
   {/* Deepest layer: screen videos, hidden behind everything until hovered.
       Wrapper divs keep the hover sibling selector in this file (TransparentVideo
@@ -68,9 +70,33 @@ const showdownHevc = mediaUrl('/homepage/final_showdown_reverse.mp4');
 
   </div>
   </div>
+
+  {/* The elephant simulator has no screen in the cockpit yet, so it is a
+      plain button for now. Once it has one, give it a hotspot like the others. */}
+  <a class="play-game" href={game}>elephant simulator →</a>
 </BaseLayout>
 
 <style>
+  .play-game {
+    position: fixed;
+    right: max(1rem, env(safe-area-inset-right));
+    bottom: max(1rem, env(safe-area-inset-bottom));
+    z-index: 100;
+    padding: 0.5em 0.9em;
+    border: 1px solid rgba(255, 255, 255, 0.5);
+    border-radius: 999px;
+    background: rgba(0, 0, 0, 0.45);
+    font-size: 0.9rem;
+    letter-spacing: 0.04em;
+    transition: background 0.2s ease, border-color 0.2s ease;
+  }
+
+  .play-game:hover,
+  .play-game:focus-visible {
+    background: rgba(255, 255, 255, 0.15);
+    border-color: #fff;
+  }
+
   /* ---- 16:9 stage ---------------------------------------------------- *
    * The scene is authored at 1920×1080. Instead of stretching it to cover
    * the viewport (which crops, and on mobile sits under the URL bar), the
@@ -127,7 +153,9 @@ const showdownHevc = mediaUrl('/homepage/final_showdown_reverse.mp4');
   }
 
   .screen-hotspot--portfolio:hover ~ .screen-video--portfolio,
-  .screen-hotspot--showdown:hover ~ .screen-video--showdown {
+  .screen-hotspot--showdown:hover ~ .screen-video--showdown,
+  .screen-hotspot--portfolio:focus-visible ~ .screen-video--portfolio,
+  .screen-hotspot--showdown:focus-visible ~ .screen-video--showdown {
     opacity: 1;
     z-index: 20; /* above the cockpit video + image, below the hotspots */
     transition:

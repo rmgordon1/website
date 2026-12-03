@@ -1,0 +1,54 @@
+---
+/**
+ * PlaceholderPage
+ *
+ * Stand-in for a page that is not built yet: its name, a line about it, and
+ * the way back to the cockpit.
+ */
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { url } from '../config/site';
+
+interface Props {
+  title: string;
+  message?: string;
+}
+
+const { title, message = 'Coming soon.' } = Astro.props;
+---
+
+<BaseLayout title={`${title} — Bert`}>
+  <main class="placeholder">
+    <h1>{title}</h1>
+    <p>{message}</p>
+    <a href={url('/home')}>← back home</a>
+  </main>
+</BaseLayout>
+
+<style>
+  .placeholder {
+    position: fixed;
+    inset: 0;
+    display: grid;
+    place-content: center;
+    gap: 0.75rem;
+    text-align: center;
+    padding: 1.5rem;
+  }
+
+  h1 {
+    margin: 0;
+    font-size: clamp(2rem, 6vw, 3.5rem);
+    font-weight: 600;
+  }
+
+  p {
+    margin: 0;
+    opacity: 0.7;
+  }
+
+  a {
+    margin-top: 1rem;
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+</style>

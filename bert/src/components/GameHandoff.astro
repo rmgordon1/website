@@ -2,12 +2,15 @@
 /**
  * GameHandoff
  *
- * The game at / boards the submarine and loads this site in a hidden iframe
+ * The game at /elephant-simulator/ boards the submarine and loads /home in a hidden iframe
  * behind its canvas. Once everything here is ready to show (page loaded,
  * fonts in, images decoded, every video able to play, or a few seconds
  * spent waiting on one) this tells the
  * game, and the game reveals the iframe in place of its canvas: no reload, so
  * the videos are already playing at the cutover.
+ *
+ * The loading screen at / (pages/index.astro) does the same thing, with no
+ * game in front: it listens for the same message.
  *
  * While framed, links open in the whole tab, so the first click leaves the
  * game page behind and the address bar stays right.

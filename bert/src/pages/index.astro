@@ -1,5 +1,159 @@
 ---
-import HomePage from '../components/HomePage.astro';
+/**
+ * thebertgordon.com/ : a loading screen in front of the home page.
+ *
+ * It does what the game does after the dive (threejs/src/game/Portfolio.js):
+ * loads /home in a full-size iframe behind this screen, waits for its
+ * "portfolio-ready" message (GameHandoff sends it whenever the page is
+ * framed, within 3 s at most), then fades this screen out and changes the
+ * address bar to /home. No reload, so the videos are already playing when
+ * it is seen.
+ *
+ * Its own page, not BaseLayout: nothing here should be framed or rotate-prompted.
+ */
+import { site, url } from '../config/site';
+
+const homeUrl = url('/home');
 ---
 
-<HomePage />
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Bert</title>
+    <meta name="description" content={site.description} />
+    <link rel="canonical" href={new URL(homeUrl, Astro.site)} />
+    <link rel="icon" href={url('/favicon.ico')} sizes="any" />
+    <link rel="icon" type="image/png" sizes="32x32" href={url('/icons/favicon-32x32.png')} />
+    <link rel="icon" type="image/png" sizes="16x16" href={url('/icons/favicon-16x16.png')} />
+    <link rel="apple-touch-icon" sizes="180x180" href={url('/icons/apple-touch-icon.png')} />
+    <link rel="manifest" href={url('/site.webmanifest')} />
+    <meta name="theme-color" content="#000000" />
+  </head>
+  <body>
+    <div class="screen" data-screen>
+      <p class="screen__text" aria-live="polite">loading<span class="screen__dots" aria-hidden="true">...</span></p>
+      <noscript><a href={homeUrl}>enter</a></noscript>
+    </div>
+
+    <script is:inline define:vars={{ HOME_URL: homeUrl }}>
+      /** Shortest time the screen stays up, so it never just flashes. */
+      const MIN_SHOW_MS = 1200;
+
+      /**
+       * If the home page never says it is ready (it always should, within
+       * 3 s), go there the ordinary way instead of waiting for ever.
+       */
+      const GIVE_UP_MS = 8000;
+
+      const screen = document.querySelector('[data-screen]');
+
+      const frame = document.createElement('iframe');
+      frame.className = 'home-frame';
+      frame.src = HOME_URL;
+      frame.title = 'home';
+      frame.setAttribute('aria-hidden', 'true');
+      frame.inert = true;
+      document.body.prepend(frame);
+
+      const ready = new Promise((resolve) => {
+        const onMessage = (event) => {
+          if (event.source !== frame.contentWindow || event.data?.type !== 'portfolio-ready') return;
+          window.removeEventListener('message', onMessage);
+          resolve();
+        };
+        window.addEventListener('message', onMessage);
+      });
+
+      const minimum = new Promise((resolve) => setTimeout(resolve, MIN_SHOW_MS));
+
+      const giveUp = setTimeout(() => location.replace(HOME_URL), GIVE_UP_MS);
+
+      Promise.all([ready, minimum]).then(() => {
+        clearTimeout(giveUp);
+
+        frame.inert = false;
+        frame.removeAttribute('aria-hidden');
+        frame.focus();
+        screen.classList.add('is-done');
+        screen.addEventListener('transitionend', () => screen.remove(), { once: true });
+
+        // Replace, not push: Back should leave the site, not come back here
+        // and load everything again. A refresh lands on /home itself.
+        history.replaceState(null, '', HOME_URL);
+        try { document.title = frame.contentDocument.title; } catch {}
+      });
+
+      // Back from a page /home linked to can bring this one out of the
+      // browser's cache as it was. The URL is /home by then, so a reload gets
+      // the home page itself, fresh.
+      window.addEventListener('pageshow', (event) => {
+        if (event.persisted) location.reload();
+      });
+    </script>
+  </body>
+</html>
+
+<style is:global>
+  html,
+  body {
+    margin: 0;
+    height: 100%;
+    background: #000;
+    color: #fff;
+    font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    overflow: hidden;
+  }
+
+  /* The home page, behind the screen until it is ready. On screen as far as
+     the browser can tell, so its images decode and its videos play. */
+  .home-frame {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border: 0;
+    z-index: 0;
+  }
+
+  .screen {
+    position: fixed;
+    inset: 0;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    background: #000;
+    transition: opacity 0.6s ease;
+  }
+
+  .screen.is-done {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .screen a {
+    color: inherit;
+  }
+
+  .screen__text {
+    font-size: clamp(1.25rem, 3vw, 2rem);
+    letter-spacing: 0.08em;
+  }
+
+  /* The dots keep their room, so the word never shifts. */
+  .screen__dots {
+    display: inline-block;
+    animation: dots 1.6s steps(4, jump-none) infinite;
+  }
+
+  @keyframes dots {
+    from { clip-path: inset(0 100% 0 0); }
+    to { clip-path: inset(0 0 0 0); }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .screen { transition: none; }
+    .screen__dots { animation: none; }
+  }
+</style>

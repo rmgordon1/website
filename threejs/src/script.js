@@ -1,6 +1,6 @@
 import { Game } from './game/Game.js'
 
-// Never run the game inside a frame of itself (for example if /portfolio/ ever
+// Never run the game inside a frame of itself (for example if /home ever
 // falls back to this page while it is being preloaded).
 if (window.self === window.top)
 {

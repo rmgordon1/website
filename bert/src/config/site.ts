@@ -20,13 +20,24 @@ export function mediaUrl(path: string): string {
 }
 
 /**
- * Prefix a site-internal path with the configured `base` ('/portfolio').
+ * Prefix a site-internal path with the configured `base` (now '/').
  * Use for every link/asset that lives in this site (not CDN media).
  */
 export function url(path: string): string {
   const base = import.meta.env.BASE_URL.replace(/\/$/, '');
   const clean = path.startsWith('/') ? path : `/${path}`;
   return `${base}${clean}`;
+}
+
+/**
+ * The three.js game (the elephant simulator). nginx serves it at
+ * /elephant-simulator/ in production. In `npm run dev` it is on Vite's own
+ * server (`npm run dev` in threejs/, port 5173), on the same host this site
+ * was opened from.
+ */
+export function gameUrl(hostname: string): string {
+  const path = '/elephant-simulator/';
+  return import.meta.env.DEV ? `http://${hostname}:5173${path}` : path;
 }
 
 export const site = {

@@ -2,10 +2,10 @@
 
 | Folder | What | Served at |
 | --- | --- | --- |
-| `threejs/` | The three.js game (Vite). Visitors land here. | `/` |
-| `bert/` | The art portfolio (Astro, static, `base: '/portfolio'`). | `/portfolio/` |
+| `bert/` | The site (Astro, static). `/` is a loading screen that loads `/home` behind itself and then hands over. `/home` is the cockpit, whose screens link to `/portfolio` and `/showdown` (both placeholders for now). | `/`, `/home`, `/portfolio`, `/showdown` |
+| `threejs/` | The elephant simulator, a three.js game (Vite, `base: '/elephant-simulator/'`). Ends by diving into `/home`. | `/elephant-simulator/` |
 | `api/` | Player names and best laps (Node, built-in SQLite, no dependencies). | `/api/` |
-| `web/` | nginx config and the Dockerfile that builds the game and portfolio into one image. | |
+| `web/` | nginx config and the Dockerfile that builds everything into one image. | |
 
 Models, textures and media come from CloudFront (`dx09qkoz6th2f.cloudfront.net`).
 
@@ -45,18 +45,19 @@ Use this while editing code. Open three terminals:
 # 1. API — names and best laps, on http://localhost:8787
 cd ~/website/api && npm run dev
 
-# 2. Game — Vite, on http://localhost:5173 (sends /api to the API above)
+# 2. Game — Vite, on http://localhost:5173/elephant-simulator/ (sends /api to the API above)
 cd ~/website/threejs && npm run dev
 
-# 3. Portfolio — Astro, on http://localhost:3000/portfolio/
+# 3. Site — Astro, on http://localhost:3000 (loading screen, /home, /portfolio, …)
 cd ~/website/bert && npm run dev
 ```
 
-Then open **http://localhost:5173** (Vite also prints a network address you can open from other devices).
+Then open **http://localhost:3000** for the site or **http://localhost:5173/elephant-simulator/**
+for the game (Vite and Astro also print network addresses you can open from other devices).
 
 - The game reloads on save, and so does the portfolio.
-- In dev, the game's "portfolio" button goes to the Astro server on port 3000,
-  so terminal 3 must be running for the button to work.
+- In dev, the game's links and its dive go to the Astro server on port 3000, and the
+  site's "elephant simulator" button goes to Vite on port 5173, so both must be running.
 - The game works without the API (terminal 1). Names just aren't checked and laps aren't saved.
 - The dev database is `api/data/game.db` (git-ignored). Delete it to start fresh.
 - `npm run dev` and `npm run build` in `threejs/` copy the Draco decoder from
@@ -64,8 +65,8 @@ Then open **http://localhost:5173** (Vite also prints a network address you can 
 
 ### Option B: the real thing, locally (Docker)
 
-Use this to check exactly what the live site will serve: nginx with the game at `/`,
-the portfolio at `/portfolio/`, and the API at `/api/`.
+Use this to check exactly what the live site will serve: nginx with the Astro site at the
+top level, the game at `/elephant-simulator/`, and the API at `/api/`.
 
 ```bash
 cd ~/website

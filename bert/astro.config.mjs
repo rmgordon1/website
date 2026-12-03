@@ -3,8 +3,12 @@ import { defineConfig } from 'astro/config';
 
 export default defineConfig({
   site: 'https://thebertgordon.com',
-  // Served under thebertgordon.com/portfolio/; the Three.js lobby owns /.
-  base: '/portfolio',
+  // Owns the top level of thebertgordon.com: / (loading screen), /home,
+  // /portfolio, /showdown. The game is beside it at /elephant-simulator/.
+  base: '/',
+  // Clean URLs: /home, not /home/. Pages build to home.html and nginx finds them.
+  trailingSlash: 'never',
+  build: { format: 'file' },
   output: 'static',
   compressHTML: false,
   
