@@ -3,21 +3,18 @@
  * BaseLayout
  *
  * Shared HTML shell for every page (MPA — each page has its own URL).
- * Includes global styles and the CSS-only landscape orientation prompt.
+ * Includes global styles.
  */
 import '../styles/global.css';
-import LandscapePrompt from '../components/LandscapePrompt.astro';
 import GameHandoff from '../components/GameHandoff.astro';
 import { site, url } from '../config/site';
 
 interface Props {
   title?: string;
   description?: string;
-  /** Cover portrait screens with the "rotate to landscape" prompt. */
-  landscapePrompt?: boolean;
 }
 
-const { title = site.title, description = site.description, landscapePrompt = true } = Astro.props;
+const { title = site.title, description = site.description } = Astro.props;
 ---
 
 <!doctype html>
@@ -44,7 +41,6 @@ const { title = site.title, description = site.description, landscapePrompt = tr
   </head>
   <body>
     <slot />
-    {landscapePrompt && <LandscapePrompt />}
     <GameHandoff />
   </body>
 </html>
