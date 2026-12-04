@@ -188,6 +188,7 @@ The homepage's top-right screen (above "Pokémon Showdown") links to it.
 - [ ] 💻 Share the bio and links with the game menu's About tab, so they're written once
 
 ## Deployment / infrastructure
+- [ ] 🛠 Test the new URL layout (`ab11c4b`) before deploying: `docker compose up -d --build`, then `/` → `/home`, the screen links, `/elephant-simulator/`, the dive back to `/home`, and an iPhone
 - [ ] 🛠 Automate startup on boot: `sudo systemctl enable docker` (containers use `restart: unless-stopped`), then retire `bert/workflow.sh`
 - [x] Containerize the site — `compose.yaml`: `web` (nginx: Astro site at `/`, game at `/elephant-simulator/`, `/api/` proxied) + `api` (Node + SQLite on the `game-data` volume)
 - [x] First real build on the Jetson
