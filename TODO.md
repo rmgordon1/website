@@ -21,7 +21,7 @@ Tick art off in its own section; [All art](#all-art) below is the index.
 | A5 | Picture frame | Model | Elephant simulator | Hang portraits |
 | A6 | Preset spray tag designs | Images | Elephant simulator | Spray tags |
 | A7 | Spray can (held in hand) | Model | Elephant simulator | Spray tags |
-| A8 | Top-left screen: "Elephant simulator" | Transparent video 🍎 | Homepage | Elephant simulator hotspot |
+| A8 | Top-left screen: "Elephant simulator" (WebM done; mp4 still to make on the Mac) | Transparent video 🍎 | Homepage | — |
 | A9 | Fish with www.thebertgordon.com on it | Transparent video 🍎 | Homepage | Fish layer |
 | A10 | Cockpit for portrait phones (maybe a crop of the current render: see the Portrait section) | Transparent video 🍎 (unless cropped in CSS) | Homepage | Portrait homepage |
 | A11 | Title screen ("Portfolio" in a screen) | Render | Portfolio | Top of the page |
@@ -47,6 +47,8 @@ Only transparent videos need the Mac. Everything else is made once, on any machi
 | Transparent image (A14 porthole, A4 sigils, A6 tags, …) | PNG or WebP with alpha. Both work in Safari | No |
 | Plain image (renders, A16 gradient, A18 stills) | WebP or JPEG | No |
 | 3D model | `.glb` (Draco-compressed, like the game's). Works in every browser with WebGL, Safari included | No |
+
+**Encoding:** `tools/screen-video.sh <render> <name>` makes both files from a Blender render (ProRes 4444 `.mov` or a PNG sequence with alpha). On Linux it makes the WebM; on the Mac it makes both. It also checks the size (1920×1080), the frame rate (24 fps) and the alpha, and prints where the visible part sits so you can compare it with the screen's hotspot.
 
 For iPhones, videos that play on their own also need `muted` and `playsinline` in the code, or Safari won't autoplay them (and Low Power Mode blocks autoplay entirely).
 
@@ -96,11 +98,12 @@ A player's allegiance, portrait and tags are all tied to their name.
 `bert/src/components/HomePage.astro`. Everything in this section has to be done before release.
 
 ### Elephant simulator button on the top-left screen
-Same as the Portfolio and Showdown screens.
-- [ ] 🎨🍎 **A8** Render the top-left screen's video in Blender (transparent: [WebM + mp4 on the Mac](#formats-for-every-browser-including-apple))
-- [ ] 🛠 Upload it to CloudFront under `homepage/` — ⏳ needs A8
-- [ ] 💻 A hotspot over the screen that links to `/elephant-simulator/` and shows the video on hover — ⏳ needs A8
-- [ ] 💻 Remove the placeholder "elephant simulator →" corner button
+Same as the Portfolio and Showdown screens. Two clips: `elephant_sim` (the screen at rest, layered over the cockpit because `sub.mp4` still shows the old graphic there) and `elephant_sim_reverse` (on hover).
+- [ ] 🍎 Encode `elephant_sim.mp4` and `elephant_sim_reverse.mp4` on the Mac (`tools/screen-video.sh`) and upload them under `homepage/`. Until then, Safari and iPhones get a 403 for both. The screen still links, but shows the old graphic and nothing on hover
+- [x] 🎨 **A8** Render the top-left screen's video in Blender (WebM done)
+- [x] 🛠 Upload the WebMs to CloudFront under `homepage/`
+- [x] 💻 A hotspot over the screen that links to `/elephant-simulator/` and shows the video on hover (`screens` in `HomePage.astro`)
+- [x] 💻 Remove the placeholder "elephant simulator →" corner button
 
 ### Fish in the background
 - [ ] 🎨🍎 **A9** Render the fish with www.thebertgordon.com written on it (transparent: [WebM + mp4 on the Mac](#formats-for-every-browser-including-apple))
@@ -180,7 +183,7 @@ The homepage's top-right screen (above "Pokémon Showdown") links to it.
 ### Homepage button
 - [ ] 🎨🍎 **A21** Render the top-right screen's video in Blender (transparent: [WebM + mp4 on the Mac](#formats-for-every-browser-including-apple))
 - [ ] 🛠 Upload it to CloudFront under `homepage/` — ⏳ needs A21
-- [ ] 💻 A hotspot over the screen that links to `/about` and shows the video on hover, like the other screens — ⏳ needs A21
+- [ ] 💻 A hotspot over the screen that links to `/about` and shows the video on hover: uncomment the `about` entry in `screens` in `HomePage.astro` — ⏳ needs A21
 
 ### The page
 - [ ] 🎨 **A22** Model the clusters of 3D objects

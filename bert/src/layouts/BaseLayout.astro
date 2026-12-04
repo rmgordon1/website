@@ -13,9 +13,11 @@ import { site, url } from '../config/site';
 interface Props {
   title?: string;
   description?: string;
+  /** Cover portrait screens with the "rotate to landscape" prompt. */
+  landscapePrompt?: boolean;
 }
 
-const { title = site.title, description = site.description } = Astro.props;
+const { title = site.title, description = site.description, landscapePrompt = true } = Astro.props;
 ---
 
 <!doctype html>
@@ -42,7 +44,7 @@ const { title = site.title, description = site.description } = Astro.props;
   </head>
   <body>
     <slot />
-    <LandscapePrompt />
+    {landscapePrompt && <LandscapePrompt />}
     <GameHandoff />
   </body>
 </html>

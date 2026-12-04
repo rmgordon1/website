@@ -7,9 +7,9 @@
  *   4. screen videos (.screen-video) — hidden behind everything at rest,
  *      brought to the front while their hotspot is hovered.
  *
- * The two "reverse" screen videos share the cockpit's 1920×1080 canvas, so
- * rendered full-screen with object-fit:cover their visible squares land
- * exactly on the left ("Portfolio") and right ("Pokémon Showdown") screens.
+ * Screen videos share the cockpit's 1920×1080 canvas, so rendered over the
+ * whole frame their visible squares land exactly on their screens. Add a
+ * screen in the `screens` list below.
  */
 import BaseLayout from '../layouts/BaseLayout.astro';
 import TransparentVideo from './TransparentVideo.astro';
@@ -21,36 +21,88 @@ const underwaterWebm = mediaUrl('/homepage/underwater.webm');
 const underwaterHevc = mediaUrl('/homepage/underwater.mp4');
 const bgWebm = mediaUrl('/homepage/sub.webm');
 const bgHevc = mediaUrl('/homepage/sub.mp4');
-const portfolioWebm = mediaUrl('/homepage/final_portfolio_reverse.webm');
-const portfolioHevc = mediaUrl('/homepage/final_portfolio_reverse.mp4');
-const showdownWebm = mediaUrl('/homepage/final_showdown_reverse.webm');
-const showdownHevc = mediaUrl('/homepage/final_showdown_reverse.mp4');
 const game = gameUrl(Astro.url.hostname);
+
+/**
+ * The cockpit's clickable screens. Each one is a link (hotspot) over its
+ * screen, plus an optional hover video.
+ *
+ * `video` (shown on hover) and `rest` (always shown) are CloudFront file
+ * names under homepage/, without extension: both `<name>.webm` and
+ * `<name>.mp4` must exist. `rest` is only for screens whose idle picture is
+ * not already baked into the cockpit video (sub.mp4); it sits over the
+ * cockpit, under the hover video. Each clip is rendered on
+ * the cockpit's full 1920×1080 canvas, transparent except for its screen, so
+ * it lines up with the cockpit when both fill the frame.
+ *
+ * `x`/`y`/`w`/`h` place the hotspot, in % of the 1920×1080 frame. Measured
+ * from sub.mp4: top screens are about x 485–705 (left) and 1215–1440 (right),
+ * y 28–210; main screens about x 470–710 / 1210–1450, y 227–432.
+ */
+interface Screen {
+  id: string;
+  label: string;
+  href: string;
+  video: string | null;
+  rest?: string;
+  x: number; y: number; w: number; h: number;
+}
+
+const screens: Screen[] = [
+  // Top-left (A8). sub.mp4 still shows the old diagnostic graphic here, so
+  // the idle "Elephant Simulator" picture is layered on top as `rest`.
+  { id: 'elephant', label: 'Elephant simulator', href: game,
+    video: 'elephant_sim_reverse', rest: 'elephant_sim', x: 25, y: 2.5, w: 12, h: 17.5 },
+  { id: 'portfolio', label: 'Portfolio', href: url('/portfolio'),
+    video: 'final_portfolio_reverse', x: 24.5, y: 21, w: 12.5, h: 19 },
+  { id: 'showdown', label: 'Pokémon Showdown', href: url('/showdown'),
+    video: 'final_showdown_reverse', x: 63, y: 21, w: 12.5, h: 19 },
+  // Top-right, after release (A21):
+  // { id: 'about', label: 'About me', href: url('/about'), video: 'about',
+  //   x: 63.2, y: 2.5, w: 12, h: 17.5 },
+];
 ---
 
-<BaseLayout title="Bert">
+<BaseLayout title="Bert" landscapePrompt={false}>
   {/* 16:9 stage: shrinks to the visible viewport (100svh) so mobile URL chrome
       cannot cover the scene. All media + hotspots live inside this frame so
       they stay aligned as the box letterboxes. */}
   <div class="stage">
   <div class="stage__frame">
 
-  {/* Hotspots come first in the DOM so the CSS `~` sibling selector can link
-      each hovered hotspot to its screen video. Paint order is controlled by
-      z-index, not DOM order, so these still render on top. Each one is the
-      link to its screen's page. */}
-  <a class="screen-hotspot screen-hotspot--portfolio" href={url('/portfolio')} aria-label="Portfolio"></a>
-  <a class="screen-hotspot screen-hotspot--showdown" href={url('/showdown')} aria-label="Pokémon Showdown"></a>
-
-  {/* Deepest layer: screen videos, hidden behind everything until hovered.
-      Wrapper divs keep the hover sibling selector in this file (TransparentVideo
-      renders a custom element, which would otherwise break `~ .screen-video`). */}
-  <div class="screen-video screen-video--portfolio" aria-hidden="true">
-    <TransparentVideo webmSrc={portfolioWebm} hevcSrc={portfolioHevc} alt="" />
-  </div>
-  <div class="screen-video screen-video--showdown" aria-hidden="true">
-    <TransparentVideo webmSrc={showdownWebm} hevcSrc={showdownHevc} alt="" />
-  </div>
+  {/* Each screen is a hotspot link followed directly by its hover video, so
+      `.screen-hotspot:hover + .screen-video` pairs them. Paint order comes
+      from z-index, not DOM order: hotspots on top, videos hidden behind
+      everything until hovered. The wrapper div keeps the `+` selector working
+      (TransparentVideo renders a custom element). */}
+  {screens.map((s) => (
+    <>
+      <a
+        class="screen-hotspot"
+        href={s.href}
+        aria-label={s.label}
+        style={`--x: ${s.x}%; --y: ${s.y}%; --w: ${s.w}%; --h: ${s.h}%;`}
+      ></a>
+      {s.video && (
+        <div class="screen-video" aria-hidden="true">
+          <TransparentVideo
+            webmSrc={mediaUrl(`/homepage/${s.video}.webm`)}
+            hevcSrc={mediaUrl(`/homepage/${s.video}.mp4`)}
+            alt=""
+          />
+        </div>
+      )}
+      {s.rest && (
+        <div class="screen-rest" aria-hidden="true">
+          <TransparentVideo
+            webmSrc={mediaUrl(`/homepage/${s.rest}.webm`)}
+            hevcSrc={mediaUrl(`/homepage/${s.rest}.mp4`)}
+            alt=""
+          />
+        </div>
+      )}
+    </>
+  ))}
 
   {/* Back layer: full-screen background video (§3 Media-Driven UI) */}
   <TransparentVideo
@@ -71,32 +123,9 @@ const game = gameUrl(Astro.url.hostname);
   </div>
   </div>
 
-  {/* The elephant simulator has no screen in the cockpit yet, so it is a
-      plain button for now. Once it has one, give it a hotspot like the others. */}
-  <a class="play-game" href={game}>elephant simulator →</a>
 </BaseLayout>
 
 <style>
-  .play-game {
-    position: fixed;
-    right: max(1rem, env(safe-area-inset-right));
-    bottom: max(1rem, env(safe-area-inset-bottom));
-    z-index: 100;
-    padding: 0.5em 0.9em;
-    border: 1px solid rgba(255, 255, 255, 0.5);
-    border-radius: 999px;
-    background: rgba(0, 0, 0, 0.45);
-    font-size: 0.9rem;
-    letter-spacing: 0.04em;
-    transition: background 0.2s ease, border-color 0.2s ease;
-  }
-
-  .play-game:hover,
-  .play-game:focus-visible {
-    background: rgba(255, 255, 255, 0.15);
-    border-color: #fff;
-  }
-
   /* ---- 16:9 stage ---------------------------------------------------- *
    * The scene is authored at 1920×1080. Instead of stretching it to cover
    * the viewport (which crops, and on mobile sits under the URL bar), the
@@ -120,6 +149,34 @@ const game = gameUrl(Astro.url.hostname);
     aspect-ratio: 16 / 9;
     width: min(100%, calc(100svh * 16 / 9));
     overflow: hidden;
+  }
+
+  /* Phones and tablets: fill the screen (object-fit: cover), but never crop
+   * the four clickable screens. They span about x 24.5–75.5% and y 2.5–40%
+   * of the frame, so:
+   *   - width is the cover size, capped so x 23–77% (54% of the frame) still
+   *     fits across the viewport, and so y 0–42% still fits down it;
+   *   - the frame is centred across, and pinned to the top when it is taller
+   *     than the viewport (the crop comes off the bottom, never the screens).
+   *     When the cap leaves it shorter (portrait), it is centred down too,
+   *     with black above and below. */
+  @media (hover: none) and (pointer: coarse) {
+    .stage {
+      overflow: hidden;
+    }
+
+    .stage__frame {
+      --frame-w: min(
+        max(100vw, calc(100svh * 16 / 9)),
+        calc(100vw / 0.54),
+        calc(100svh / 0.42 * 16 / 9)
+      );
+      position: absolute;
+      left: 50%;
+      top: max(0px, calc((100svh - var(--frame-w) * 9 / 16) / 2));
+      width: var(--frame-w);
+      transform: translateX(-50%);
+    }
   }
 
   /* Videos are position:fixed in global.css so they fill the viewport.
@@ -152,10 +209,8 @@ const game = gameUrl(Astro.url.hostname);
       z-index 0s linear 0.28s;
   }
 
-  .screen-hotspot--portfolio:hover ~ .screen-video--portfolio,
-  .screen-hotspot--showdown:hover ~ .screen-video--showdown,
-  .screen-hotspot--portfolio:focus-visible ~ .screen-video--portfolio,
-  .screen-hotspot--showdown:focus-visible ~ .screen-video--showdown {
+  .screen-hotspot:hover + .screen-video,
+  .screen-hotspot:focus-visible + .screen-video {
     opacity: 1;
     z-index: 20; /* above the cockpit video + image, below the hotspots */
     transition:
@@ -163,7 +218,17 @@ const game = gameUrl(Astro.url.hostname);
       z-index 0s; /* jump to front immediately on hover */
   }
 
-  .screen-video :global(video) {
+  /* Idle picture for screens not baked into the cockpit video: over the
+   * cockpit (z -1), under a hovered screen video (z 20). */
+  .screen-rest {
+    position: absolute;
+    inset: 0;
+    z-index: 10;
+    pointer-events: none;
+  }
+
+  .screen-video :global(video),
+  .screen-rest :global(video) {
     width: 100%;
     height: 100%;
     object-fit: cover;
@@ -171,9 +236,8 @@ const game = gameUrl(Astro.url.hostname);
   }
 
   /* ---- Hover hotspots over each cockpit screen ------------------------ *
-   * Invisible pointer targets sized to the visible square. Positions are in
-   * % of the viewport, tuned for a ~16:9 display; adjust the custom props if
-   * your screen crops differently. */
+   * Invisible pointer targets sized to the visible square. Positions come
+   * from the `screens` list as custom props, in % of the 16:9 frame. */
   .screen-hotspot {
     position: absolute;
     z-index: 30; /* on top, so it always catches the hover */
@@ -182,19 +246,5 @@ const game = gameUrl(Astro.url.hostname);
     width: var(--w);
     height: var(--h);
     /* background: rgba(255, 0, 255, 0.3); */ /* uncomment to visualize */
-  }
-
-  .screen-hotspot--portfolio {
-    --x: 24.5%;
-    --y: 21%;
-    --w: 12.5%;
-    --h: 19%;
-  }
-
-  .screen-hotspot--showdown {
-    --x: 63%;
-    --y: 21%;
-    --w: 12.5%;
-    --h: 19%;
   }
 </style>
