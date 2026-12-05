@@ -307,7 +307,8 @@ export class Racetrack
 
         this.#showHoops()
 
-        if (loadModel) this.#load()
+        /** Settles once both ring models are in (or have failed). */
+        this.ready = loadModel ? this.#load() : Promise.resolve()
     }
 
     #previous = null
@@ -457,7 +458,7 @@ export class Racetrack
     {
         const loader = createGLTFLoader()
 
-        loader.loadAsync(RING_URL)
+        const hoops = loader.loadAsync(RING_URL)
             .then((gltf) =>
             {
                 for (let index = 0; index < this.hoops.length; index++)
@@ -473,12 +474,14 @@ export class Racetrack
                 console.warn('Racetrack hoops failed to load.', error)
             })
 
-        loader.loadAsync(START_RING_URL)
+        const start = loader.loadAsync(START_RING_URL)
             .then((gltf) => this.#mount(gltf.scene, START_HOOP, gltf.animations[0]))
             .catch((error) =>
             {
                 console.warn('Racetrack start ring failed to load.', error)
             })
+
+        return Promise.all([hoops, start])
     }
 
     /** Hangs a loaded ring on its pivot, with its own gold and flag animation. */

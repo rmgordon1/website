@@ -56,6 +56,7 @@ const fix = (n: number) => n.toFixed(4);
             data-tv-webm={p.tv?.webm}
             data-tv-mp4={p.tv?.mp4}
             data-tv-style={p.tv?.style}
+            data-crop={p.crop}
             aria-label={`Open ${p.alt}`}
           >
             {p.kind === 'video' && p.tv ? (
@@ -131,7 +132,7 @@ const fix = (n: number) => n.toFixed(4);
   }
 
   .piece:focus-visible {
-    outline: 2px solid #9fe8c8;
+    outline: 2px solid #ff7a62;
     outline-offset: 3px;
   }
 
@@ -171,9 +172,9 @@ const fix = (n: number) => n.toFixed(4);
     bottom: 8px;
     padding: 2px 6px;
     font-size: 0.7rem;
-    color: #9fe8c8;
+    color: #ff7a62;
     background: rgb(0 0 0 / 0.7);
-    border: 1px solid #9fe8c8;
+    border: 1px solid #ff7a62;
     border-radius: 2px;
   }
 
@@ -233,12 +234,12 @@ const fix = (n: number) => n.toFixed(4);
   }
 
   @keyframes alive {
-    0% { opacity: 0.35; }
-    38% { opacity: 0.9; }
-    40% { opacity: 0.55; }
-    42% { opacity: 0.85; }
-    70% { opacity: 0.6; }
-    100% { opacity: 0.35; }
+    0% { opacity: 0.05; }
+    38% { opacity: 1; }
+    40% { opacity: 0.25; }
+    42% { opacity: 1; }
+    70% { opacity: 0.45; }
+    100% { opacity: 0.05; }
   }
 
   @media (prefers-reduced-motion: reduce) {

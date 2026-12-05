@@ -153,6 +153,11 @@ import TvSwitch from './TvSwitch.astro';
         box.querySelector('.tv')!.append(frame);
         content.append(box);
       } else {
+        if (d.crop) {
+          // Show only a centred part of the picture (see `crop` in content.config.ts).
+          v.classList.add('cropped');
+          v.style.setProperty('--crop', d.crop);
+        }
         content.append(v);
       }
     } else if (d.kind === 'model') {
@@ -228,6 +233,14 @@ import TvSwitch from './TvSwitch.astro';
     object-fit: contain;
   }
 
+  /* Video cut to a centred part: the box takes the crop's shape. */
+  .content :global(video.cropped) {
+    width: min(100%, (94svh - 6.5rem) * var(--crop));
+    height: auto;
+    aspect-ratio: var(--crop);
+    object-fit: cover;
+  }
+
   /* ---- Video on the TV ---- */
   .content :global(.tv-box) {
     position: relative;
@@ -253,7 +266,7 @@ import TvSwitch from './TvSwitch.astro';
     max-height: calc(94svh - 4rem);
     overflow: hidden;
     /* A lit pool in the middle of a dark screen. */
-    background: radial-gradient(ellipse 60% 70% at 50% 55%, #172024, #0a0e10 55%, #050607 100%);
+    background: radial-gradient(ellipse 60% 70% at 50% 55%, #241414, #100a0a 55%, #070505 100%);
     font-family: 'Inconsolata', Consolas, Menlo, monospace;
   }
 
@@ -291,8 +304,8 @@ import TvSwitch from './TvSwitch.astro';
     margin: 0;
     font-size: 0.8rem;
     letter-spacing: 0.08em;
-    color: #9fe8c8;
-    text-shadow: 0 0 8px rgb(159 232 200 / 0.4);
+    color: #ff7a62;
+    text-shadow: 0 0 8px rgb(255 70 45 / 0.4);
     pointer-events: none;
   }
 
@@ -314,8 +327,8 @@ import TvSwitch from './TvSwitch.astro';
     font-size: 0.75rem;
     letter-spacing: 0.08em;
     text-transform: uppercase;
-    color: #9fe8c8;
-    background: rgb(5 8 7 / 0.85);
+    color: #ff7a62;
+    background: rgb(9 5 5 / 0.85);
     border: 1px solid #3d4348;
     border-radius: 3px;
     cursor: pointer;
@@ -323,12 +336,12 @@ import TvSwitch from './TvSwitch.astro';
 
   .br button:hover,
   .br button:focus-visible {
-    border-color: #9fe8c8;
+    border-color: #ff7a62;
   }
 
   .br button[aria-pressed='true'] {
-    background: rgb(159 232 200 / 0.14);
-    border-color: #9fe8c8;
+    background: rgb(255 70 45 / 0.14);
+    border-color: #ff7a62;
   }
 
   .loading {
@@ -337,10 +350,10 @@ import TvSwitch from './TvSwitch.astro';
     top: 50%;
     translate: -50% -50%;
     margin: 0;
-    color: #9fe8c8;
+    color: #ff7a62;
     letter-spacing: 0.1em;
     white-space: nowrap;
-    text-shadow: 0 0 8px rgb(159 232 200 / 0.4);
+    text-shadow: 0 0 8px rgb(255 70 45 / 0.4);
   }
 
   .loading[hidden] {
@@ -380,6 +393,6 @@ import TvSwitch from './TvSwitch.astro';
 
   .close:hover {
     color: #fff;
-    border-color: #9fe8c8;
+    border-color: #ff7a62;
   }
 </style>

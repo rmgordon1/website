@@ -1628,7 +1628,9 @@ export class Castle
                     if (this.variant !== 'main') return null
 
                     // Same parent as the castle mesh, so it shares SCALE.
-                    loadLeaderboard()
+                    // Part of ready, with the submarine: the intro waits for
+                    // both, so neither appears (and builds its shaders) mid-orbit.
+                    const leaderboard = loadLeaderboard()
                         .then((template) =>
                         {
                             // Copies made before any text goes on, sharing the meshes.
@@ -1652,7 +1654,7 @@ export class Castle
                             console.warn('Leaderboard model failed to load.', error)
                         })
 
-                    return loadSubmarine()
+                    const submarineLoaded = loadSubmarine()
                         .then((gltf) =>
                         {
                             // Same parent as the castle mesh, so SCALE and the
@@ -1688,6 +1690,8 @@ export class Castle
                         {
                             console.warn('Submarine model failed to load.', error)
                         })
+
+                    return Promise.all([leaderboard, submarineLoaded])
                 })
                 .catch((error) =>
                 {

@@ -38,8 +38,15 @@ const projects = await Promise.all(
 );
 
 const wall = mediaUrl('/portfolio/images/window_blank.webp');
-const frameOuter = mediaUrl('/portfolio/images/frame_outer.webp');
-const frameLip = mediaUrl('/portfolio/images/frame_lip.webp');
+const titleVideo = (ext: string) => mediaUrl(`/portfolio/images/portfolio_page.${ext}`);
+const frame = (name: string) => `url(${mediaUrl(`/portfolio/images/${name}.webp`)})`;
+const frameVars = [
+  `--frame-plate: ${frame('frame_plate')}`,
+  `--frame-lip: ${frame('frame_lip')}`,
+  `--frame-screw: ${frame('frame_screw')}`,
+  `--frame-rivet-side: ${frame('frame_rivet_side')}`,
+  `--frame-rivet-bottom: ${frame('frame_rivet_bottom')}`,
+].join('; ');
 const n = projects.length;
 ---
 
@@ -48,16 +55,23 @@ const n = projects.length;
   {/* Placeholder corner button back to the cockpit. */}
   <a class="home-button" href={url('/home')}>◂ home</a>
 
-  <main class="portfolio" style={`--wall: url(${wall}); --frame-outer: url(${frameOuter}); --frame-lip: url(${frameLip})`}>
+  <main class="portfolio" style={`--wall: url(${wall}); ${frameVars}`}>
     <header class="intro">
-      {/* Placeholder until the title-screen render (A11). */}
-      <h1 class="title-screen">Portfolio</h1>
+      {/* The title screen, in the same frame as the projects. */}
+      <div class="framed title-frame" id="portfolio-title">
+        <h1 class="visually-hidden">Portfolio</h1>
+        <video class="title-video" autoplay muted loop playsinline aria-hidden="true">
+          <source src={titleVideo('webm')} type="video/webm" />
+          <source src={titleVideo('mp4')} type="video/mp4" />
+        </video>
+        <div class="frame-bolts" aria-hidden="true"><i class="frame-unit"></i></div>
+      </div>
       <p class="hint">Click any image, video or 3D model to take a closer look.</p>
     </header>
 
     {projects.map(({ id, title, dates, hasTv, rows, Content }, i) => (
       <>
-        <section class="project" id={id} aria-labelledby={`${id}-title`}>
+        <section class="framed project" id={id} aria-labelledby={`${id}-title`}>
           <div class="project-screen">
           <header class="project-head">
             <h2 id={`${id}-title`}>{title}</h2>
@@ -69,6 +83,7 @@ const n = projects.length;
           </div>
           <Collage rows={rows} />
           </div>
+          <div class="frame-bolts" aria-hidden="true"><i class="frame-unit"></i></div>
         </section>
         <Porthole from={i / n} to={(i + 1) / n} last={i === n - 1} />
       </>
@@ -78,13 +93,80 @@ const n = projects.length;
   <MediaDialog />
 </BaseLayout>
 
+<script>
+  /* The frame's screws and rivets (see the .framed comment below). Every
+   * line has a fixed screw or rivet at each end, a set distance from the
+   * corners, and as many evenly spaced between as fit at about the render's
+   * pitch. Measurements in render px from the frame's outer edge, taken from
+   * border.png's bottom-left corner (tools/portfolio-frame.py). */
+  type Line = { sprite: string; size: [number, number]; across: number; end: number; pitch: number };
+  const SIDE: Line[] = [
+    { sprite: 'screw', size: [64, 64], across: 85, end: 149, pitch: 224.7 },
+    { sprite: 'rivet-side', size: [21, 21], across: 131.5, end: 152.5, pitch: 84.2 },
+  ];
+  const BOTTOM: Line[] = [
+    { sprite: 'screw', size: [64, 64], across: 82, end: 161, pitch: 252.7 },
+    { sprite: 'rivet-bottom', size: [20, 21], across: 130.5, end: 158, pitch: 101.6 },
+  ];
+
+  // Each screw's slot at its own angle, the same on every visit.
+  let seed = 1;
+  const turn = () => ((seed = (seed * 16807) % 2147483647) % 360);
+
+  function bolt(line: Line, edge: 'left' | 'right' | 'top' | 'bottom', f: number) {
+    const el = document.createElement('i');
+    const [w, h] = line.size;
+    const along = `calc(${line.end} * var(--u) + (100% - ${2 * line.end} * var(--u)) * ${f})`;
+    const across = `calc(${edge === 'left' || edge === 'top' ? '' : '100% - '}${line.across} * var(--u))`;
+    const vertical = edge === 'left' || edge === 'right';
+    el.className = 'bolt';
+    el.style.cssText = `
+      width: calc(${w} * var(--u)); height: calc(${h} * var(--u));
+      left: ${vertical ? across : along}; top: ${vertical ? along : across};
+      background-image: var(--frame-${line.sprite});`;
+    // Rivets mirror with the plate (lit the same way); screws just turn.
+    el.style.transform = line.sprite === 'screw'
+      ? `translate(-50%, -50%) rotate(${turn()}deg)`
+      : `translate(-50%, -50%) scale(${edge === 'right' ? -1 : 1}, ${edge === 'top' ? -1 : 1})`;
+    return el;
+  }
+
+  function place(layer: HTMLElement) {
+    const unit = layer.querySelector<HTMLElement>('.frame-unit');
+    if (!unit) return;
+    const u = unit.offsetWidth / 1000;
+    const { offsetWidth: W, offsetHeight: H } = layer;
+    if (!u || !W || !H) return;
+    // Gaps per line: the render's pitch, rounded to fit the span between ends.
+    const gaps = (line: Line, length: number) =>
+      Math.max(1, Math.round((length / u - 2 * line.end) / line.pitch));
+    const plan = [...SIDE.map((l) => gaps(l, H)), ...BOTTOM.map((l) => gaps(l, W))];
+    const key = plan.join(',');
+    if (layer.dataset.plan === key) return;
+    layer.dataset.plan = key;
+    layer.querySelectorAll('.bolt').forEach((b) => b.remove());
+    seed = [...(layer.parentElement?.id ?? '')].reduce((a, c) => a + c.charCodeAt(0), 1);
+    const lines: [Line, 'left' | 'right' | 'top' | 'bottom', number][] = [
+      ...SIDE.flatMap((l, i) => [[l, 'left', plan[i]], [l, 'right', plan[i]]] as const),
+      ...BOTTOM.flatMap((l, i) => [[l, 'top', plan[2 + i]], [l, 'bottom', plan[2 + i]]] as const),
+    ];
+    for (const [line, edge, n] of lines) {
+      for (let k = 0; k <= n; k++) layer.append(bolt(line, edge, k / n));
+    }
+  }
+
+  const layers = document.querySelectorAll<HTMLElement>('.frame-bolts');
+  const ro = new ResizeObserver((entries) => entries.forEach((e) => place(e.target as HTMLElement)));
+  layers.forEach((layer) => ro.observe(layer));
+</script>
+
 <style>
   .portfolio {
     --gap: clamp(8px, 1.1vw, 16px);
     --section-gap: clamp(3rem, 8vw, 7rem);
     --text: #d9dee0;
     --muted: #8d969c;
-    --accent: #9fe8c8;
+    --accent: #ff7a62;
     font-family: 'Inconsolata', Consolas, Menlo, monospace;
     color: var(--text);
     /* The sub's wall, repeated down the page. */
@@ -100,19 +182,26 @@ const n = projects.length;
     text-align: center;
   }
 
-  .title-screen {
-    margin: 0;
-    padding: 0.6em 1.4em;
-    font-size: clamp(2rem, 6vw, 4.5rem);
-    font-weight: 400;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-    color: var(--accent);
-    text-shadow: 0 0 18px rgb(159 232 200 / 0.45);
-    background: #050807;
-    border: 8px solid #1c1f22;
-    border-radius: 6px;
-    box-shadow: inset 0 0 40px rgb(159 232 200 / 0.08), 0 0 0 1px #3d4348, 0 12px 30px rgb(0 0 0 / 0.6);
+  /* The title screen: a looping video in the frame (see .framed). */
+  .title-frame {
+    width: min(100%, 960px);
+  }
+
+  .title-video {
+    display: block;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    object-fit: cover;
+    background: #090505;
+  }
+
+  .visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 
   .hint {
@@ -122,32 +211,36 @@ const n = projects.length;
     font-size: 0.95rem;
   }
 
-  /* ---- Each project in the screen frame (images/frame_outer + frame_lip,
-   * cut from border.png) ----
+  /* ---- Each project in the screen frame (images/frame_*, cut from
+   * border.png by tools/portfolio-frame.py) ----
    * The render's frame is 186 px from its outer edge to the opening; --t is
    * how thick it shows, and --u one render pixel at that size.
-   * Two 9-slice layers drawn over the section:
-   *   ::before  outer frame + rivet rail: slices 149 (top/bottom) and 161
-   *             (sides), cut where the screw pattern mirrors, so the side
-   *             (675 px) and top/bottom (508 px) repeats meet the corners
-   *             cleanly at any size ('round' fits whole repeats).
-   *   ::after   the plain inner lip and the opening's rounded corners,
-   *             72 / 64 px slices, stretched.
-   * The screen (dark) sits behind, inside the opening. */
-  .project {
+   * Drawn over the section:
+   *   ::before      outer frame + rivet rail with no screws or rivets:
+   *                 slices 149 (top/bottom) and 161 (sides), stretched.
+   *   .frame-bolts  the screws and rivets, placed by the script above at
+   *                 their real size, so none is ever stretched or cut.
+   *   ::after       the plain inner lip and the opening's rounded corners,
+   *                 72 / 64 px slices, stretched.
+   * The screen (dark) sits behind, inside the opening.
+   * Used by each project and by the title screen at the top. */
+  .framed {
     --t: clamp(36px, 4.6vw, 64px);
     --u: calc(var(--t) / 186);
     position: relative;
-    width: min(100% - 1rem, 1440px);
-    margin: var(--section-gap) auto 0;
-    scroll-margin-top: 2rem;
     /* Inside the opening (187 px at the sides, 186 top and bottom), a hair
      * under the lip so no wall shows at its edge. */
     padding: calc(186 * var(--u) - 2px) calc(187 * var(--u) - 2px);
   }
 
-  .project::before,
-  .project::after {
+  .project {
+    width: min(100% - 1rem, 1440px);
+    margin: var(--section-gap) auto 0;
+    scroll-margin-top: 2rem;
+  }
+
+  .framed::before,
+  .framed::after {
     content: '';
     position: absolute;
     pointer-events: none;
@@ -155,13 +248,33 @@ const n = projects.length;
     z-index: 1;
   }
 
-  .project::before {
+  .framed::before {
     inset: 0;
     border-width: calc(149 * var(--u)) calc(161 * var(--u));
-    border-image: var(--frame-outer) 149 161 / calc(149 * var(--u)) calc(161 * var(--u)) round;
+    border-image: var(--frame-plate) 149 161 / calc(149 * var(--u)) calc(161 * var(--u)) stretch;
   }
 
-  .project::after {
+  .frame-bolts {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+  }
+
+  /* Measures --u for the script: 1000 render px. */
+  .frame-unit {
+    position: absolute;
+    width: calc(1000 * var(--u));
+    height: 0;
+    visibility: hidden;
+  }
+
+  .frame-bolts :global(.bolt) {
+    position: absolute;
+    background: center / 100% 100% no-repeat;
+  }
+
+  .framed::after {
     inset: calc(149 * var(--u)) calc(161 * var(--u));
     border-width: calc(72 * var(--u)) calc(64 * var(--u));
     border-image: var(--frame-lip) 72 64 / calc(72 * var(--u)) calc(64 * var(--u)) stretch;
@@ -218,14 +331,14 @@ const n = projects.length;
     font-size: 0.85rem;
     letter-spacing: 0.08em;
     text-transform: uppercase;
-    color: var(--accent, #9fe8c8);
-    background: rgb(5 8 7 / 0.85);
+    color: var(--accent, #ff7a62);
+    background: rgb(9 5 5 / 0.85);
     border: 1px solid #3d4348;
     border-radius: 3px;
   }
 
   .home-button:hover,
   .home-button:focus-visible {
-    border-color: #9fe8c8;
+    border-color: #ff7a62;
   }
 </style>

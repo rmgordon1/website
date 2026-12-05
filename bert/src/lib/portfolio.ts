@@ -28,6 +28,7 @@ export type MediaEntry =
       alt?: string;
       width?: number;
       height?: number;
+      crop?: number;
     };
 
 export interface Piece {
@@ -45,6 +46,8 @@ export interface Piece {
   transparent?: boolean;
   /** Videos shown inside a frame (the TV). */
   tv?: TvFrame;
+  /** Videos: show only a centred part, this shape (width / height). */
+  crop?: number;
 }
 
 export interface TvFrame {
@@ -112,7 +115,7 @@ export function resolveMedia(slug: string, title: string, entry: MediaEntry, tv?
       return { kind, alt, ar: ratio(`${file}.jpg`), thumb: url('.jpg'), full: url('.jpg') };
     case 'video':
       return {
-        kind, alt, ar: ratio(`${file}_poster.webp`, 16 / 9), thumb: url('_poster.webp'),
+        kind, alt, ar: e.crop ?? ratio(`${file}_poster.webp`, 16 / 9), crop: e.crop, thumb: url('_poster.webp'),
         mp4: url('.mp4'), webm: e.transparent ? url('.webm') : undefined, transparent: e.transparent, tv,
       };
     case 'model': {

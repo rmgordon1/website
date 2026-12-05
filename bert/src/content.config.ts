@@ -28,6 +28,9 @@ const mediaItem = z.union([
     alt: z.string().optional(),
     width: z.number().optional(),
     height: z.number().optional(),
+    // Video: show only a centred part of the picture, this shape (width /
+    // height), e.g. to cut off black side bars. In the collage and pop-up.
+    crop: z.number().positive().optional(),
   }),
 ]);
 

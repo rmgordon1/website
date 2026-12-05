@@ -6,7 +6,7 @@
  * open() returns a close function that frees that model and stops drawing.
  *
  * Look: neutral studio light (room environment + a key light) so materials
- * read as they do in Blender, ACES tone mapping like the game, a faint teal
+ * read as they do in Blender, ACES tone mapping like the game, a faint red
  * rim light from behind, and a soft contact shadow. The screen itself (dark
  * vignette, scanlines, readouts, buttons) is HTML/CSS in MediaDialog.astro.
  */
@@ -75,13 +75,13 @@ function setup() {
   scene.environmentIntensity = 1.25;
   pmrem.dispose();
 
-  // Key from the front right, a little fill from the left, and a faint teal
+  // Key from the front right, a little fill from the left, and a faint red
   // rim from behind: enough to edge the silhouette, not to tint the model.
   const key = new DirectionalLight(0xfff4e8, 2.2);
   key.position.set(3, 5, 4);
   const fill = new DirectionalLight(0xffffff, 0.6);
   fill.position.set(-4, 2, 2);
-  const rim = new DirectionalLight(new Color('#5fd8c8'), 0.9);
+  const rim = new DirectionalLight(new Color('#ff4a32'), 0.9);
   rim.position.set(-3, 2, -4);
   scene.add(key, fill, rim);
 

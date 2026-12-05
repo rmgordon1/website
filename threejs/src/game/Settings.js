@@ -14,11 +14,14 @@ export const QUALITIES = ['high', 'low']
 
 /**
  * What each quality level sets. Low is for phones that struggle: no more
- * than one pixel per CSS pixel, and a quarter of the shadow map's memory.
+ * than one pixel per CSS pixel, a quarter of the shadow map's memory, and
+ * plain PCF shadow edges (one lookup per pixel per tap, not PCFSoft's blend).
+ * Shadow types are three.js constants (PCFShadowMap 1, PCFSoftShadowMap 2),
+ * spelled as numbers so this file needs no three import.
  */
 export const QUALITY = {
-    high: { pixelRatio: 2, shadowMapSize: 4096 },
-    low: { pixelRatio: 1, shadowMapSize: 2048 }
+    high: { pixelRatio: 2, shadowMapSize: 4096, shadowType: 2 },
+    low: { pixelRatio: 1, shadowMapSize: 2048, shadowType: 1 }
 }
 
 function browserStorage()

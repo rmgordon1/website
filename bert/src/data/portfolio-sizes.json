@@ -43,9 +43,21 @@
   1600,
   900
  ],
+ "images/border.png": [
+  1332,
+  1145
+ ],
  "images/detail_buttons.webp": [
   1162,
   1769
+ ],
+ "images/detail_buttons_glow_1.webp": [
+  581,
+  884
+ ],
+ "images/detail_buttons_glow_2.webp": [
+  581,
+  884
  ],
  "images/detail_dial.webp": [
   1162,
@@ -59,9 +71,49 @@
   2163,
   1113
  ],
+ "images/detail_keys_glow_1.webp": [
+  721,
+  371
+ ],
+ "images/detail_keys_glow_2.webp": [
+  721,
+  371
+ ],
  "images/detail_switches.webp": [
   3269,
   1060
+ ],
+ "images/detail_switches_glow_1.webp": [
+  1634,
+  530
+ ],
+ "images/detail_switches_glow_2.webp": [
+  1634,
+  530
+ ],
+ "images/frame_lip.webp": [
+  129,
+  145
+ ],
+ "images/frame_outer.webp": [
+  830,
+  973
+ ],
+ "images/frame_plate.webp": [
+  830,
+  973
+ ],
+ "images/frame_rivet_bottom.webp": [
+  20,
+  21
+ ],
+ "images/frame_rivet_side.webp": [
+  21,
+  21
+ ],
+ "images/frame_screw.webp": [
+  64,
+  64
  ],
  "images/window_blank.webp": [
   1920,

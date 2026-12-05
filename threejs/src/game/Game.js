@@ -85,6 +85,8 @@ const INTRO = {
     quietTime: 0.4
 }
 const INTRO_BLACK = new THREE.Color('#000000')
+/** Where the warm-up frames stand on the orbit (0 in front of her, 1 the riding view). One frame each. */
+const WARM_UP_POSES = [0, 0.5, 1]
 
 /**
  * Centre to brick, in metres, of the ball she starts in. The chase camera
@@ -248,6 +250,7 @@ export class Game
             elephantShown: false,
             quiet: 0,
             compiled: false,
+            warmStep: 0,
             brakeFrom: 0,
             brakeTo: 0,
             brakeTime: 0,
@@ -267,24 +270,53 @@ export class Game
             this.intro.elephantShown = true
         })
 
-        Promise.all([
+        // Everything that loads, so nothing new turns up (and builds its
+        // shaders, a visible hitch on a phone) once the world is showing.
+        // Settled, not resolved: a model that fails still lets the game start.
+        Promise.allSettled([
             this.elephant.ready,
             this.castle.ready,
             ...this.outerCastles.map((castle) => castle.ready),
-            ...this.interiors.map((interior) => interior.ready)
-        ]).finally(() => { this.intro.modelsReady = true })
+            ...this.interiors.map((interior) => interior.ready),
+            this.racetrack.ready,
+            this.boundary.loaded,
+            this.skull.loaded
+        ]).then(() => { this.intro.modelsReady = true })
     }
 
-    /** Everything in the scene but her, her fire, and the lights. */
+    /**
+     * Everything in the scene but her, her fire, and the lights. Lights
+     * inside the world (the interiors' lamps, the submarine's disco lamps)
+     * stay counted: three.js builds the number of lights into every lit
+     * shader, so if the count changed when the world came back, every
+     * material would rebuild at once, mid-intro. The groups that hold a
+     * light stay visible and their other children are hidden instead.
+     */
     #hideWorld()
     {
-        for (const child of this.scene.children)
+        const holdsLight = new Set()
+        this.scene.traverse((object) =>
         {
-            if (child === this.elephant.group || child === this.elephant.effects || child.isLight) continue
-            if (!child.visible) continue
-            child.visible = false
-            this.intro.hidden.add(child)
+            if (!object.isLight) return
+            for (let parent = object.parent; parent && parent !== this.scene; parent = parent.parent) holdsLight.add(parent)
+        })
+
+        const hide = (parent) =>
+        {
+            for (const child of parent.children)
+            {
+                if (child === this.elephant.group || child === this.elephant.effects || child.isLight) continue
+                if (holdsLight.has(child))
+                {
+                    hide(child)
+                    continue
+                }
+                if (!child.visible) continue
+                child.visible = false
+                this.intro.hidden.add(child)
+            }
         }
+        hide(this.scene)
     }
 
     #showWorld()
@@ -330,7 +362,15 @@ export class Game
         {
             intro.spin += INTRO.spinSpeed * delta
 
-            if (intro.compiled)
+            if (intro.compiled) intro.phase = 'warming'
+        }
+        else if (intro.phase === 'warming')
+        {
+            intro.spin += INTRO.spinSpeed * delta
+            this.#warmUp(intro.warmStep)
+            intro.warmStep += 1
+
+            if (intro.warmStep >= WARM_UP_POSES.length)
             {
                 // Finish the turn: brake so she stops facing the camera, at
                 // the next full turn that leaves room to slow down.
@@ -379,6 +419,63 @@ export class Game
         if (intro.phase === 'orbit' && intro.time >= INTRO.orbitTime) this.#endIntro()
 
         this.environment.update(this.elephant.position)
+    }
+
+    /**
+     * One hidden frame of the whole world, drawn to the canvas and then
+     * covered by the intro's own frame in the same tick, so it never shows.
+     * compileAsync only builds the materials' shaders. Drawing does the
+     * rest: the shadow pass's shaders, every mesh's geometry and texture
+     * sent to the GPU, the backdrop. Without it all of that lands on the
+     * first frames of the orbit, which froze for seconds on phones.
+     * The first frame draws everything, hidden and off-screen objects and
+     * both levels of every LOD included; the others are the orbit's own views.
+     */
+    #warmUp(step)
+    {
+        const intro = this.intro
+        this.#showWorld()
+        this.scene.background = intro.background
+        const restore = step === 0 ? this.#revealEverything() : null
+
+        this.#placeIntroCamera(WARM_UP_POSES[step])
+        this.environment.update(this.elephant.position)
+        this.renderer.shadowMap.needsUpdate = true
+        this.renderer.render(this.scene, this.camera)
+
+        restore?.()
+        this.#hideWorld()
+        this.scene.background = INTRO_BLACK
+        // The intro's frame redraws the shadow map without the world.
+        this.renderer.shadowMap.needsUpdate = true
+    }
+
+    /** Every object drawn, wherever it is: returns a function that puts them back. */
+    #revealEverything()
+    {
+        const undo = []
+        this.scene.traverse((object) =>
+        {
+            // A light switched on would change the light count (see #hideWorld).
+            if (object.isLight) return
+            if (!object.visible)
+            {
+                object.visible = true
+                undo.push(() => { object.visible = false })
+            }
+            if (object.frustumCulled)
+            {
+                object.frustumCulled = false
+                undo.push(() => { object.frustumCulled = true })
+            }
+            // Otherwise the LOD picks one level by distance and hides the other.
+            if (object.isLOD && object.autoUpdate)
+            {
+                object.autoUpdate = false
+                undo.push(() => { object.autoUpdate = true })
+            }
+        })
+        return () => { for (const step of undo) step() }
     }
 
     /**
@@ -561,12 +658,10 @@ export class Game
         /** The wall and outposts round the whole course. */
         this.boundary = new Boundary()
         this.scene.add(this.boundary.group)
-        this.#compileWhenLoaded(this.boundary)
 
         /** The giant skull over the middle of the course, always staring at the player. */
         this.skull = new Skull()
         this.scene.add(this.skull.group)
-        this.#compileWhenLoaded(this.skull)
 
         this.confetti = new Confetti()
         this.scene.add(this.confetti.group)
@@ -602,24 +697,6 @@ export class Game
             spawnYaw: this.homeYaw,
             voidY: this.homeVoid
         }, this.homeSpawn.clone())
-    }
-
-    /**
-     * The wall and the skull usually arrive after the intro has built every
-     * shader. Build theirs as soon as they are in, so the first sight of them
-     * does not hitch. compile skips hidden objects, and the intro hides the
-     * world, so the group is shown just for the (synchronous) traversal.
-     */
-    #compileWhenLoaded({ group, loaded })
-    {
-        loaded.then(() =>
-        {
-            const wasVisible = group.visible
-            group.visible = true
-            const compiling = this.renderer.compileAsync(group, this.camera, this.scene)
-            group.visible = wasVisible
-            return compiling
-        }).catch(() => {})
     }
 
     start()
@@ -1409,6 +1486,14 @@ export class Game
         const level = QUALITY[quality] ?? QUALITY.high
         this.pixelRatioCap = level.pixelRatio
         this.#resize()
+
+        // A new shadow type rebuilds every lit shader. At page load this runs
+        // before the intro builds them; from the menu it is the visitor's choice.
+        if (this.renderer.shadowMap.type !== level.shadowType)
+        {
+            this.renderer.shadowMap.type = level.shadowType
+            this.renderer.shadowMap.needsUpdate = true
+        }
 
         const shadow = this.environment.sunLight.shadow
         if (shadow.mapSize.x !== level.shadowMapSize)
