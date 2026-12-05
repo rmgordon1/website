@@ -1,0 +1,158 @@
+---
+/**
+ * Porthole between portfolio sections: pin and scrub.
+ *
+ * When the porthole reaches the screen it stays put (position: sticky) while
+ * the page scrolls on for SCRUB; the water behind the glass moves up as you
+ * go, darker with depth. Scrolling back rises again.
+ *
+ * The water is a colour gradient for now. Later: the tall depth gradient (A16)
+ * with the fish video (A15) on top, and the monster (A17) behind the last
+ * porthole.
+ *
+ * The porthole render (window_render_lighter) is the same wall as the page
+ * background (window_blank) with the porthole added, so it is faded out just
+ * past its frame and blends into the wall wherever it sits.
+ */
+import { mediaUrl } from '../../config/site';
+
+interface Props {
+  /** Depth range this porthole looks out on, 0 (surface) – 1 (deepest). */
+  from: number;
+  to: number;
+  last?: boolean;
+}
+const { from, to, last = false } = Astro.props;
+
+// Surface teal to near-black.
+const STOPS: [number, number, number][] = [
+  [64, 170, 190],
+  [22, 92, 128],
+  [8, 38, 70],
+  [3, 12, 26],
+  [1, 3, 8],
+];
+function color(d: number) {
+  const x = Math.min(Math.max(d, 0), 1) * (STOPS.length - 1);
+  const i = Math.min(Math.floor(x), STOPS.length - 2);
+  const t = x - i;
+  const c = STOPS[i].map((v, k) => Math.round(v + (STOPS[i + 1][k] - v) * t));
+  return `rgb(${c.join(' ')})`;
+}
+const style = `--top: ${color(from)}; --mid: ${color((from + to) / 2)}; --bottom: ${color(to)}; --wall: url(${mediaUrl('/portfolio/images/window_blank.webp')})`;
+---
+
+<div class="porthole" class:list={{ last }} style={style} data-porthole>
+  <div class="stage">
+    <div class="window">
+      <div class="glass">
+        <div class="water"></div>
+      </div>
+      <img src={mediaUrl('/portfolio/images/window_render_lighter.webp')} alt="" decoding="async" loading="lazy" />
+    </div>
+  </div>
+</div>
+
+<script>
+  // Scroll progress through each porthole's pinned stretch → --p (0–1).
+  const portholes = [...document.querySelectorAll<HTMLElement>('[data-porthole]')];
+  let queued = false;
+  function update() {
+    queued = false;
+    const vh = window.innerHeight;
+    for (const el of portholes) {
+      const r = el.getBoundingClientRect();
+      if (r.bottom < -vh || r.top > 2 * vh) continue;
+      const p = Math.min(Math.max(-r.top / (r.height - vh), 0), 1);
+      el.style.setProperty('--p', p.toFixed(4));
+    }
+  }
+  const queue = () => {
+    if (!queued) {
+      queued = true;
+      requestAnimationFrame(update);
+    }
+  };
+  addEventListener('scroll', queue, { passive: true });
+  addEventListener('resize', queue);
+  update();
+</script>
+
+<style>
+  .porthole {
+    /* How far the page scrolls while the porthole is pinned. */
+    --scrub: 110svh;
+    /* The glass: big on a wide screen, most of the width on a phone. */
+    --hole: min(78vw, 70svh);
+    /* The render is 1920 wide with a 733 px glass. */
+    --imgw: calc(var(--hole) * 1920 / 733);
+    height: calc(100svh + var(--scrub));
+    margin: var(--section-gap) 0;
+  }
+
+  .stage {
+    position: sticky;
+    top: 0;
+    height: 100svh;
+    overflow: hidden;
+    /* Its own wall, the same scale and position as the porthole render, so
+     * while pinned the wall stays still with the porthole. */
+    background: var(--wall) center / var(--imgw) auto repeat;
+  }
+
+  /* Centred absolutely: on a phone it is wider than the screen. */
+  .window {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    translate: -50% -50%;
+    width: var(--imgw);
+    aspect-ratio: 16 / 9;
+  }
+
+  .window img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    /* Fade out past the frame (about 550 of 1920 px from the centre). */
+    mask-image: radial-gradient(circle at 50% 50%, #000 calc(var(--imgw) * 0.285), transparent calc(var(--imgw) * 0.325));
+    -webkit-mask-image: radial-gradient(circle at 50% 50%, #000 calc(var(--imgw) * 0.285), transparent calc(var(--imgw) * 0.325));
+  }
+
+  /* Behind the glass (which is ~36% opaque in the render, so it tints this). */
+  .glass {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: var(--hole);
+    height: var(--hole);
+    translate: -50% -50%;
+    border-radius: 50%;
+    overflow: hidden;
+    background: var(--bottom);
+  }
+
+  /* A strip four glasses tall, drawn from this porthole's depth range, slid up
+   * by scroll progress. The faint bands make the movement readable until the
+   * fish video (A15) is in. */
+  .water {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    height: 400%;
+    transform: translate3d(0, calc(var(--p, 0) * -75%), 0);
+    background:
+      repeating-linear-gradient(180deg, transparent 0 7%, rgb(255 255 255 / 0.05) 7% 7.6%),
+      radial-gradient(ellipse 30% 4% at 30% 20%, rgb(255 255 255 / 0.08), transparent),
+      radial-gradient(ellipse 25% 3% at 70% 55%, rgb(255 255 255 / 0.06), transparent),
+      linear-gradient(180deg, var(--top), var(--mid) 50%, var(--bottom));
+    will-change: transform;
+  }
+
+  .last {
+    margin-bottom: 0;
+  }
+</style>

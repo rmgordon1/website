@@ -2,9 +2,230 @@
 /**
  * Portfolio — /portfolio
  *
- * Placeholder until the real portfolio page is built.
+ * One section per project (src/content/portfolio/*.md), newest first, with a
+ * porthole between sections: the further down, the deeper the water.
+ * Each section is a title, dates, description and a collage of its pieces;
+ * any piece opens large in a pop-up.
  */
-import PlaceholderPage from '../components/PlaceholderPage.astro';
+import { getCollection, render } from 'astro:content';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import Collage from '../components/portfolio/Collage.astro';
+import Porthole from '../components/portfolio/Porthole.astro';
+import MediaDialog from '../components/portfolio/MediaDialog.astro';
+import { formatDates, layoutCollage, resolveMedia, tvFrame } from '../lib/portfolio';
+import TvSwitch from '../components/portfolio/TvSwitch.astro';
+import { mediaUrl, url } from '../config/site';
+
+const entries = (await getCollection('portfolio', ({ data }) => !data.draft)).sort(
+  // Newest first; same month: alphabetical.
+  (a, b) => b.data.date.localeCompare(a.data.date) || a.id.localeCompare(b.id),
+);
+
+const projects = await Promise.all(
+  entries.map(async (entry) => {
+    const { data, id } = entry;
+    const tv = tvFrame(id, data.tv);
+    const pieces = data.media.map((m) => resolveMedia(id, data.title, m, tv));
+    return {
+      id,
+      title: data.title,
+      dates: formatDates(data.date, data.dateStart),
+      hasTv: Boolean(tv),
+      rows: layoutCollage(id, pieces, data.placeholder),
+      Content: (await render(entry)).Content,
+    };
+  }),
+);
+
+const wall = mediaUrl('/portfolio/images/window_blank.webp');
+const frameOuter = mediaUrl('/portfolio/images/frame_outer.webp');
+const frameLip = mediaUrl('/portfolio/images/frame_lip.webp');
+const n = projects.length;
 ---
 
-<PlaceholderPage title="Portfolio" />
+<BaseLayout title="Portfolio — Bert" scroll>
+  <link slot="head" rel="preload" href={url('/fonts/inconsolata-400.woff2')} as="font" type="font/woff2" crossorigin />
+  {/* Placeholder corner button back to the cockpit. */}
+  <a class="home-button" href={url('/home')}>◂ home</a>
+
+  <main class="portfolio" style={`--wall: url(${wall}); --frame-outer: url(${frameOuter}); --frame-lip: url(${frameLip})`}>
+    <header class="intro">
+      {/* Placeholder until the title-screen render (A11). */}
+      <h1 class="title-screen">Portfolio</h1>
+      <p class="hint">Click any image, video or 3D model to take a closer look.</p>
+    </header>
+
+    {projects.map(({ id, title, dates, hasTv, rows, Content }, i) => (
+      <>
+        <section class="project" id={id} aria-labelledby={`${id}-title`}>
+          <div class="project-screen">
+          <header class="project-head">
+            <h2 id={`${id}-title`}>{title}</h2>
+            <p class="dates">{dates}</p>
+            {hasTv && <TvSwitch />}
+          </header>
+          <div class="description">
+            <Content />
+          </div>
+          <Collage rows={rows} />
+          </div>
+        </section>
+        <Porthole from={i / n} to={(i + 1) / n} last={i === n - 1} />
+      </>
+    ))}
+  </main>
+
+  <MediaDialog />
+</BaseLayout>
+
+<style>
+  .portfolio {
+    --gap: clamp(8px, 1.1vw, 16px);
+    --section-gap: clamp(3rem, 8vw, 7rem);
+    --text: #d9dee0;
+    --muted: #8d969c;
+    --accent: #9fe8c8;
+    font-family: 'Inconsolata', Consolas, Menlo, monospace;
+    color: var(--text);
+    /* The sub's wall, repeated down the page. */
+    background: var(--wall) center top / 100% auto repeat-y;
+    min-height: 100svh;
+  }
+
+  .intro {
+    display: grid;
+    justify-items: center;
+    gap: 1.25rem;
+    padding: clamp(5rem, 14vw, 10rem) 1.5rem 0;
+    text-align: center;
+  }
+
+  .title-screen {
+    margin: 0;
+    padding: 0.6em 1.4em;
+    font-size: clamp(2rem, 6vw, 4.5rem);
+    font-weight: 400;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--accent);
+    text-shadow: 0 0 18px rgb(159 232 200 / 0.45);
+    background: #050807;
+    border: 8px solid #1c1f22;
+    border-radius: 6px;
+    box-shadow: inset 0 0 40px rgb(159 232 200 / 0.08), 0 0 0 1px #3d4348, 0 12px 30px rgb(0 0 0 / 0.6);
+  }
+
+  .hint {
+    margin: 0;
+    max-width: 40ch;
+    color: var(--muted);
+    font-size: 0.95rem;
+  }
+
+  /* ---- Each project in the screen frame (images/frame_outer + frame_lip,
+   * cut from border.png) ----
+   * The render's frame is 186 px from its outer edge to the opening; --t is
+   * how thick it shows, and --u one render pixel at that size.
+   * Two 9-slice layers drawn over the section:
+   *   ::before  outer frame + rivet rail: slices 149 (top/bottom) and 161
+   *             (sides), cut where the screw pattern mirrors, so the side
+   *             (675 px) and top/bottom (508 px) repeats meet the corners
+   *             cleanly at any size ('round' fits whole repeats).
+   *   ::after   the plain inner lip and the opening's rounded corners,
+   *             72 / 64 px slices, stretched.
+   * The screen (dark) sits behind, inside the opening. */
+  .project {
+    --t: clamp(36px, 4.6vw, 64px);
+    --u: calc(var(--t) / 186);
+    position: relative;
+    width: min(100% - 1rem, 1440px);
+    margin: var(--section-gap) auto 0;
+    scroll-margin-top: 2rem;
+    /* Inside the opening (187 px at the sides, 186 top and bottom), a hair
+     * under the lip so no wall shows at its edge. */
+    padding: calc(186 * var(--u) - 2px) calc(187 * var(--u) - 2px);
+  }
+
+  .project::before,
+  .project::after {
+    content: '';
+    position: absolute;
+    pointer-events: none;
+    border-style: solid;
+    z-index: 1;
+  }
+
+  .project::before {
+    inset: 0;
+    border-width: calc(149 * var(--u)) calc(161 * var(--u));
+    border-image: var(--frame-outer) 149 161 / calc(149 * var(--u)) calc(161 * var(--u)) round;
+  }
+
+  .project::after {
+    inset: calc(149 * var(--u)) calc(161 * var(--u));
+    border-width: calc(72 * var(--u)) calc(64 * var(--u));
+    border-image: var(--frame-lip) 72 64 / calc(72 * var(--u)) calc(64 * var(--u)) stretch;
+  }
+
+  .project-screen {
+    padding: clamp(1.25rem, 3vw, 2.5rem);
+    background: radial-gradient(ellipse 80% 60% at 50% 30%, #0d1214, #07090a 70%);
+  }
+
+  .project-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.4rem 1.25rem;
+  }
+
+  h2 {
+    margin: 0;
+    font-size: clamp(1.5rem, 3.2vw, 2.4rem);
+    font-weight: 400;
+    letter-spacing: 0.04em;
+  }
+
+  .dates {
+    margin: 0;
+    color: var(--accent);
+    font-size: 0.95rem;
+    letter-spacing: 0.06em;
+  }
+
+  .description {
+    max-width: 70ch;
+    margin: 0.75rem 0 1.5rem;
+    color: var(--muted);
+    line-height: 1.55;
+  }
+
+  .description :global(p) {
+    margin: 0 0 0.75em;
+  }
+
+  .description:empty {
+    margin-bottom: 1rem;
+  }
+
+  .home-button {
+    position: fixed;
+    top: 1rem;
+    left: 1rem;
+    z-index: 10;
+    padding: 0.45rem 0.8rem;
+    font-family: 'Inconsolata', Consolas, Menlo, monospace;
+    font-size: 0.85rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--accent, #9fe8c8);
+    background: rgb(5 8 7 / 0.85);
+    border: 1px solid #3d4348;
+    border-radius: 3px;
+  }
+
+  .home-button:hover,
+  .home-button:focus-visible {
+    border-color: #9fe8c8;
+  }
+</style>

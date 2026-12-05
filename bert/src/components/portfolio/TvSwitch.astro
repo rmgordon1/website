@@ -1,0 +1,138 @@
+---
+/**
+ * TvSwitch: turns the TV frame (see `tv` in content.config.ts) on and off
+ * for every video that has one, in the collage and in the pop-up. The choice
+ * is remembered (localStorage) and shown as `html.tv-off`.
+ *
+ * Also holds the TV styles, global because the pop-up builds the same
+ * markup in script:
+ *   .tv            box the size of the frame (style sets --tv-l/t/w/h)
+ *     .tv-screen   the video, placed in the frame's window
+ *     .tv-frame    the transparent TV video, on top
+ * With the TV off (or its video missing, e.g. Safari before the HEVC mp4
+ * exists: .tv-missing) the screen grows to fill the box.
+ */
+---
+
+<button type="button" class="tv-switch" data-tv-switch aria-pressed="true" title="Show the videos on the TV, or on their own">
+  <span class="track" aria-hidden="true"><span class="knob"></span></span>
+  <span class="label">TV</span>
+</button>
+
+<script>
+  const KEY = 'portfolio-tv';
+  const sync = () => {
+    const on = !document.documentElement.classList.contains('tv-off');
+    for (const b of document.querySelectorAll('[data-tv-switch]')) b.setAttribute('aria-pressed', String(on));
+  };
+  if (localStorage.getItem(KEY) === 'off') document.documentElement.classList.add('tv-off');
+  sync();
+  document.addEventListener('click', (e) => {
+    if (!(e.target as Element).closest('[data-tv-switch]')) return;
+    const off = document.documentElement.classList.toggle('tv-off');
+    localStorage.setItem(KEY, off ? 'off' : 'on');
+    sync();
+  });
+</script>
+
+<style>
+  .tv-switch {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.25rem 0.6rem 0.25rem 0.35rem;
+    font: inherit;
+    font-size: 0.8rem;
+    letter-spacing: 0.1em;
+    color: #8d969c;
+    background: rgb(5 8 7 / 0.85);
+    border: 1px solid #3d4348;
+    border-radius: 3px;
+    cursor: pointer;
+  }
+
+  .tv-switch:hover,
+  .tv-switch:focus-visible {
+    border-color: #9fe8c8;
+  }
+
+  .track {
+    position: relative;
+    width: 2rem;
+    height: 1rem;
+    background: #101315;
+    border: 1px solid #3d4348;
+    border-radius: 2px;
+  }
+
+  .knob {
+    position: absolute;
+    top: 1px;
+    left: 1px;
+    width: calc(50% - 2px);
+    height: calc(100% - 2px);
+    background: #4a5258;
+    border-radius: 1px;
+    transition: left 0.2s ease, background 0.2s ease;
+  }
+
+  .tv-switch[aria-pressed='true'] {
+    color: #9fe8c8;
+  }
+
+  .tv-switch[aria-pressed='true'] .knob {
+    left: calc(50% + 1px);
+    background: #9fe8c8;
+    box-shadow: 0 0 8px rgb(159 232 200 / 0.6);
+  }
+
+  /* ---- The TV frame round a video (collage and pop-up) ---- */
+  :global(.tv) {
+    position: absolute;
+    inset: 0;
+    display: block;
+    overflow: hidden;
+  }
+
+  :global(.tv-screen) {
+    position: absolute;
+    left: var(--tv-l);
+    top: var(--tv-t);
+    width: var(--tv-w);
+    height: var(--tv-h);
+    background: #000;
+    transition: left 0.5s ease, top 0.5s ease, width 0.5s ease, height 0.5s ease;
+  }
+
+  :global(.tv-screen video) {
+    display: block;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    object-fit: cover;
+  }
+
+  :global(.tv-frame) {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    pointer-events: none;
+    transition: opacity 0.4s ease, transform 0.5s ease;
+  }
+
+  :global(html.tv-off .tv-screen),
+  :global(.tv.tv-missing .tv-screen) {
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  :global(html.tv-off .tv-frame),
+  :global(.tv.tv-missing .tv-frame) {
+    opacity: 0;
+    transform: scale(1.1);
+  }
+</style>

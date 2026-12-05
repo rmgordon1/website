@@ -1,0 +1,385 @@
+---
+/**
+ * MediaDialog: the pop-up for any collage piece (a .piece button with
+ * data-kind / data-full / data-mp4 / data-webm / data-alt).
+ *
+ *   render, reference  full-size image
+ *   video              the video with controls
+ *   model              the .glb on a "sub monitor" you can spin
+ *                      (three.js, src/lib/modelViewer.ts, loaded on first use)
+ *
+ * Also runs the collage videos: they load when they come near the screen and
+ * pause when they leave it.
+ */
+import TvSwitch from './TvSwitch.astro';
+---
+
+<dialog class="viewer" aria-label="Media viewer">
+  <button type="button" class="close" aria-label="Close">✕</button>
+  <div class="tv-control" hidden><TvSwitch /></div>
+  <div class="content"></div>
+  {/* The 3D monitor: canvas host, scanlines, readouts, buttons. */}
+  <div class="model-view" hidden>
+    <div class="stage"></div>
+    <div class="scan" aria-hidden="true"></div>
+    <p class="hud tl" data-hud="name"></p>
+    <p class="hud tr" data-hud="tris"></p>
+    <p class="hud bl" data-hud="angle" aria-hidden="true"></p>
+    <div class="hud br">
+      <button type="button" data-act="reset">Reset</button>
+      <button type="button" data-act="turn" aria-pressed="true">Auto-rotate</button>
+    </div>
+    <p class="loading" data-hud="loading" role="status"></p>
+  </div>
+  <p class="caption"></p>
+</dialog>
+
+<script>
+  // Transparent videos: Safari plays the HEVC mp4, everything else the WebM
+  // (see TransparentVideo.astro for why <source> can't decide this).
+  const isSafari = /^((?!chrome|android).)*safari/i.test(navigator.userAgent);
+  const videoSrc = (d: DOMStringMap) => (d.webm && !isSafari ? d.webm : d.mp4) ?? '';
+
+  /* ---- Collage videos: load near the screen, play only while visible ---- */
+  const near = new IntersectionObserver(
+    (entries) => {
+      for (const e of entries) {
+        if (!e.isIntersecting) continue;
+        const v = e.target as HTMLVideoElement;
+        if (!v.src) v.src = videoSrc(v.dataset);
+        near.unobserve(v);
+      }
+    },
+    { rootMargin: '600px 0px' },
+  );
+  const visible = new IntersectionObserver((entries) => {
+    for (const e of entries) {
+      const v = e.target as HTMLVideoElement;
+      if (e.isIntersecting) {
+        // This can run before the loader above has given it a source.
+        if (!v.src) v.src = videoSrc(v.dataset);
+        v.play().catch(() => {});
+      } else v.pause();
+    }
+  });
+  for (const v of document.querySelectorAll<HTMLVideoElement>('.collage video')) {
+    near.observe(v);
+    visible.observe(v);
+  }
+
+  // A TV frame that can't load (Safari, until its HEVC mp4 exists): show the
+  // video on its own.
+  document.addEventListener(
+    'error',
+    (e) => {
+      const t = e.target as Element;
+      if (t instanceof HTMLVideoElement && t.classList.contains('tv-frame')) t.closest('.tv')?.classList.add('tv-missing');
+    },
+    true,
+  );
+
+  /* ---- Pop-up ---- */
+  const dialog = document.querySelector<HTMLDialogElement>('dialog.viewer')!;
+  const content = dialog.querySelector<HTMLElement>('.content')!;
+  const caption = dialog.querySelector<HTMLElement>('.caption')!;
+  const tvControl = dialog.querySelector<HTMLElement>('.tv-control')!;
+  const modelView = dialog.querySelector<HTMLElement>('.model-view')!;
+  const hud = (k: string) => modelView.querySelector<HTMLElement>(`[data-hud="${k}"]`)!;
+  const turnBtn = modelView.querySelector<HTMLButtonElement>('[data-act="turn"]')!;
+  let viewer: import('../../lib/modelViewer').ViewerHandle | undefined;
+  let opening = 0;
+
+  const bar = (f: number) => {
+    const n = Math.round(f * 12);
+    return '▓'.repeat(n) + '░'.repeat(12 - n);
+  };
+  const mb = (bytes: number) => `${(bytes / 1048576).toFixed(1)} MB`;
+
+  async function openModel(url: string, label: string) {
+    const ticket = ++opening;
+    modelView.hidden = false;
+    hud('name').textContent = label;
+    hud('tris').textContent = '';
+    hud('angle').textContent = '';
+    hud('loading').textContent = 'LOADING …';
+    hud('loading').hidden = false;
+    turnBtn.setAttribute('aria-pressed', 'true');
+    const { open } = await import('../../lib/modelViewer');
+    if (ticket !== opening || !dialog.open) return; // closed while three.js loaded
+    viewer = open(modelView.querySelector('.stage')!, url, {
+      onProgress: (f, bytes) => {
+        hud('loading').textContent = f === null ? `LOADING ${mb(bytes)}` : `LOADING ${bar(f)} ${Math.round(f * 100)}%`;
+      },
+      onLoaded: (tris) => {
+        hud('loading').hidden = true;
+        hud('tris').textContent = `${tris.toLocaleString('en-US')} TRIS`;
+      },
+      onError: () => {
+        hud('loading').textContent = 'SIGNAL LOST: the model could not be loaded';
+      },
+      onAngle: (deg) => {
+        hud('angle').textContent = `θ ${String(deg).padStart(3, '0')}°`;
+      },
+    });
+  }
+
+  modelView.addEventListener('click', (e) => {
+    const act = (e.target as Element).closest<HTMLElement>('[data-act]')?.dataset.act;
+    if (act === 'reset') viewer?.reset();
+    if (act === 'turn') turnBtn.setAttribute('aria-pressed', String(viewer?.autoRotate() ?? false));
+  });
+  // Dragging the model stops the slow turn; keep the button in step.
+  modelView.querySelector('.stage')!.addEventListener('pointerdown', () => turnBtn.setAttribute('aria-pressed', 'false'));
+
+  function open(btn: HTMLElement) {
+    const d = btn.dataset;
+    content.replaceChildren();
+    opening++;
+    viewer?.close();
+    viewer = undefined;
+    tvControl.hidden = !(d.kind === 'video' && d.tvWebm);
+    if (d.kind === 'video') {
+      const v = document.createElement('video');
+      Object.assign(v, { src: videoSrc(d), controls: true, autoplay: true, loop: true, playsInline: true, muted: true });
+      if (d.tvWebm) {
+        // The video on the TV: same markup as the collage (styles in TvSwitch.astro).
+        const box = document.createElement('div');
+        box.className = 'tv-box';
+        box.innerHTML = `<div class="tv" style="${d.tvStyle}"><div class="tv-screen"></div></div>`;
+        const frame = document.createElement('video');
+        frame.className = 'tv-frame';
+        Object.assign(frame, { src: videoSrc({ webm: d.tvWebm, mp4: d.tvMp4 }), autoplay: true, loop: true, playsInline: true, muted: true });
+        box.querySelector('.tv-screen')!.append(v);
+        box.querySelector('.tv')!.append(frame);
+        content.append(box);
+      } else {
+        content.append(v);
+      }
+    } else if (d.kind === 'model') {
+      // Shown before openModel() so the canvas host has its size.
+      caption.textContent = '';
+      dialog.showModal();
+      openModel(d.full ?? '', (d.alt ?? '').toUpperCase().replace(', ', ' · '));
+      return;
+    } else {
+      const img = document.createElement('img');
+      img.src = d.full ?? '';
+      img.alt = d.alt ?? '';
+      content.append(img);
+    }
+    modelView.hidden = true;
+    caption.textContent = d.alt ?? '';
+    dialog.showModal();
+  }
+
+  document.addEventListener('click', (e) => {
+    const btn = (e.target as Element).closest<HTMLElement>('.collage .piece');
+    if (btn) open(btn);
+  });
+  dialog.querySelector('.close')!.addEventListener('click', () => dialog.close());
+  // A click on the backdrop (the dialog box itself, outside its content) closes
+  // it, but not the end of a drag that started on the model.
+  let downOnBackdrop = false;
+  dialog.addEventListener('pointerdown', (e) => (downOnBackdrop = e.target === dialog));
+  dialog.addEventListener('click', (e) => {
+    if (e.target === dialog && downOnBackdrop) dialog.close();
+  });
+  // Stop any video, and free the model, when the pop-up closes.
+  // The close event arrives a moment after close(): if something was opened
+  // again in between, leave it alone.
+  dialog.addEventListener('close', () => {
+    if (dialog.open) return;
+    content.replaceChildren();
+    opening++;
+    viewer?.close();
+    viewer = undefined;
+    modelView.hidden = true;
+    tvControl.hidden = true;
+  });
+</script>
+
+<style>
+  .viewer {
+    width: min(94vw, 1600px);
+    max-width: none;
+    max-height: 94svh;
+    padding: 2.5rem 1rem 1rem;
+    color: inherit;
+    font: inherit;
+    background: #07090a;
+    border: 6px solid #1c1f22;
+    border-radius: 4px;
+    box-shadow: 0 0 0 1px #3d4348, 0 20px 60px rgb(0 0 0 / 0.8);
+    overflow: hidden;
+  }
+
+  .viewer::backdrop {
+    background: rgb(0 0 0 / 0.8);
+  }
+
+  .content {
+    display: grid;
+    place-items: center;
+  }
+
+  .content :global(:is(img, video)) {
+    max-width: 100%;
+    max-height: calc(94svh - 6.5rem);
+    object-fit: contain;
+  }
+
+  /* ---- Video on the TV ---- */
+  .content :global(.tv-box) {
+    position: relative;
+    width: min(100%, (94svh - 6.5rem) * 16 / 9);
+    aspect-ratio: 16 / 9;
+  }
+
+  .tv-control {
+    position: absolute;
+    top: 0.5rem;
+    left: 0.6rem;
+  }
+
+  .tv-control[hidden] {
+    display: none;
+  }
+
+  /* ---- 3D monitor ---- */
+  .model-view {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    max-height: calc(94svh - 4rem);
+    overflow: hidden;
+    /* A lit pool in the middle of a dark screen. */
+    background: radial-gradient(ellipse 60% 70% at 50% 55%, #172024, #0a0e10 55%, #050607 100%);
+    font-family: 'Inconsolata', Consolas, Menlo, monospace;
+  }
+
+  .model-view[hidden] {
+    display: none;
+  }
+
+  .stage {
+    position: absolute;
+    inset: 0;
+    cursor: grab;
+    touch-action: none;
+  }
+
+  .stage:active {
+    cursor: grabbing;
+  }
+
+  .stage :global(canvas) {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  /* Faint scanlines over the picture. */
+  .scan {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: repeating-linear-gradient(0deg, rgb(0 0 0 / 0.16) 0 1px, transparent 1px 3px);
+  }
+
+  .hud {
+    position: absolute;
+    margin: 0;
+    font-size: 0.8rem;
+    letter-spacing: 0.08em;
+    color: #9fe8c8;
+    text-shadow: 0 0 8px rgb(159 232 200 / 0.4);
+    pointer-events: none;
+  }
+
+  .tl { top: 0.8rem; left: 1rem; }
+  .tr { top: 0.8rem; right: 1rem; }
+  .bl { bottom: 0.9rem; left: 1rem; }
+
+  .br {
+    bottom: 0.7rem;
+    right: 0.8rem;
+    display: flex;
+    gap: 0.5rem;
+    pointer-events: auto;
+  }
+
+  .br button {
+    padding: 0.35rem 0.7rem;
+    font: inherit;
+    font-size: 0.75rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #9fe8c8;
+    background: rgb(5 8 7 / 0.85);
+    border: 1px solid #3d4348;
+    border-radius: 3px;
+    cursor: pointer;
+  }
+
+  .br button:hover,
+  .br button:focus-visible {
+    border-color: #9fe8c8;
+  }
+
+  .br button[aria-pressed='true'] {
+    background: rgb(159 232 200 / 0.14);
+    border-color: #9fe8c8;
+  }
+
+  .loading {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    translate: -50% -50%;
+    margin: 0;
+    color: #9fe8c8;
+    letter-spacing: 0.1em;
+    white-space: nowrap;
+    text-shadow: 0 0 8px rgb(159 232 200 / 0.4);
+  }
+
+  .loading[hidden] {
+    display: none;
+  }
+
+  /* Tall phones: a taller monitor. */
+  @media (max-aspect-ratio: 3 / 4) {
+    .model-view {
+      aspect-ratio: 4 / 5;
+    }
+
+    .hud {
+      font-size: 0.7rem;
+    }
+  }
+
+  .caption {
+    margin: 0.6rem 0 0;
+    font-size: 0.85rem;
+    color: #8d969c;
+    text-align: center;
+  }
+
+  .close {
+    position: absolute;
+    top: 0.5rem;
+    right: 0.6rem;
+    padding: 0.2rem 0.5rem;
+    font: inherit;
+    color: #c8d0d4;
+    background: none;
+    border: 1px solid #3d4348;
+    border-radius: 2px;
+    cursor: pointer;
+  }
+
+  .close:hover {
+    color: #fff;
+    border-color: #9fe8c8;
+  }
+</style>

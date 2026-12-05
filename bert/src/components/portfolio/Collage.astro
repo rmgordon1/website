@@ -1,0 +1,265 @@
+---
+/**
+ * Collage: one project's pieces in rows (layout from layoutCollage in
+ * src/lib/portfolio.ts). Every piece is a button that opens the pop-up
+ * (MediaDialog). Filler panels are decoration only.
+ *
+ * Wide screens: rows of equal-height cells that fill the width.
+ * Phones: one piece per line, no filler.
+ */
+import type { Cell } from '../../lib/portfolio';
+
+interface Props {
+  rows: Cell[][];
+}
+const { rows } = Astro.props;
+const fix = (n: number) => n.toFixed(4);
+---
+
+<div class="collage">
+  {rows.map((row) => (
+    <div class="row">
+      {row.map((cell) => {
+        const style = `--ar: ${fix(cell.ar)}`;
+        if (cell.type === 'filler') {
+          return (
+            <div class="filler" style={style} aria-hidden="true">
+              {cell.lines.map((line) => (
+                <div class="line">
+                  {line.map((t) => (
+                    <div class="tile" style={`--tar: ${fix(t.ar)}`}>
+                      <img src={t.src} alt="" loading="lazy" decoding="async" style={`--turn: ${t.turn}`} class:list={{ sideways: t.turn % 2 === 1 }} />
+                      {t.glows.map((g) => (
+                        <img src={g.src} alt="" loading="lazy" decoding="async" class:list={['glow', { sideways: t.turn % 2 === 1 }]} style={`--turn: ${t.turn}; --dur: ${g.dur}s; --delay: ${g.delay}s`} />
+                      ))}
+                    </div>
+                  ))}
+                </div>
+              ))}
+            </div>
+          );
+        }
+        if (cell.type === 'soon') {
+          return <div class="cell soon" style={style}><span>Coming soon</span></div>;
+        }
+        const p = cell.piece;
+        return (
+          <button
+            type="button"
+            class="cell piece"
+            style={style}
+            data-kind={p.kind}
+            data-full={p.full}
+            data-mp4={p.mp4}
+            data-webm={p.webm}
+            data-alt={p.alt}
+            data-tv-webm={p.tv?.webm}
+            data-tv-mp4={p.tv?.mp4}
+            data-tv-style={p.tv?.style}
+            aria-label={`Open ${p.alt}`}
+          >
+            {p.kind === 'video' && p.tv ? (
+              <span class="tv" style={p.tv.style}>
+                <span class="tv-screen">
+                  <video muted loop playsinline preload="none" poster={p.thumb} data-mp4={p.mp4} data-webm={p.webm} aria-hidden="true" />
+                </span>
+                <video class="tv-frame" muted loop playsinline preload="none" data-mp4={p.tv.mp4} data-webm={p.tv.webm} aria-hidden="true" />
+              </span>
+            ) : p.kind === 'video' ? (
+              <video muted loop playsinline preload="none" poster={p.thumb} data-mp4={p.mp4} data-webm={p.webm} aria-hidden="true" />
+            ) : p.thumb ? (
+              <img src={p.thumb} alt={p.alt} loading="lazy" decoding="async" />
+            ) : (
+              <span class="panel">3D model</span>
+            )}
+            {p.kind === 'model' && <span class="badge">3D</span>}
+          </button>
+        );
+      })}
+    </div>
+  ))}
+</div>
+
+<script>
+  // Run the filler lights only while they're on screen.
+  const awake = new IntersectionObserver((entries) => {
+    for (const e of entries) e.target.classList.toggle('awake', e.isIntersecting);
+  });
+  for (const f of document.querySelectorAll('.filler')) awake.observe(f);
+</script>
+
+<style>
+  .collage {
+    display: flex;
+    flex-direction: column;
+    gap: var(--gap);
+  }
+
+  .row {
+    display: flex;
+    gap: var(--gap);
+  }
+
+  /* Each cell's width is proportional to its aspect, so a row's cells share
+   * one height and the row fills the width. */
+  .row > * {
+    flex: var(--ar) 1 0;
+    aspect-ratio: var(--ar);
+    min-width: 0;
+  }
+
+  /* Border round each piece. Placeholder until the screen-border render
+   * (A13) becomes a 9-slice border-image. */
+  .cell {
+    position: relative;
+    overflow: hidden;
+    padding: 0;
+    margin: 0;
+    font: inherit;
+    color: inherit;
+    background: #050607;
+    border: 6px solid #1c1f22;
+    border-radius: 4px;
+    box-shadow:
+      inset 0 0 0 1px #000,
+      0 0 0 1px #3d4348,
+      0 8px 20px rgb(0 0 0 / 0.55);
+  }
+
+  .piece {
+    cursor: zoom-in;
+  }
+
+  .piece:focus-visible {
+    outline: 2px solid #9fe8c8;
+    outline-offset: 3px;
+  }
+
+  .cell img,
+  .cell video {
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    object-fit: cover;
+    transition: transform 0.4s ease, filter 0.4s ease;
+  }
+
+  @media (hover: hover) {
+    .piece:hover img,
+    .piece:hover video:not(.tv-frame) {
+      transform: scale(1.03);
+      filter: brightness(1.12);
+    }
+  }
+
+  .panel,
+  .soon span {
+    display: grid;
+    place-content: center;
+    width: 100%;
+    height: 100%;
+    color: #7c858c;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    font-size: 0.8rem;
+    background: repeating-linear-gradient(135deg, #0b0d0e 0 14px, #101315 14px 28px);
+  }
+
+  .badge {
+    position: absolute;
+    right: 8px;
+    bottom: 8px;
+    padding: 2px 6px;
+    font-size: 0.7rem;
+    color: #9fe8c8;
+    background: rgb(0 0 0 / 0.7);
+    border: 1px solid #9fe8c8;
+    border-radius: 2px;
+  }
+
+  /* Filler: control-panel renders in strips, never cropped. Each tile is
+   * the strip's height at the panel's own proportions (as turned); spare
+   * width is spread between the tiles. Turned images swap width and height
+   * inside their box. */
+  .filler {
+    display: flex;
+    flex-direction: column;
+    gap: var(--gap);
+  }
+
+  .line {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    justify-content: space-evenly;
+    align-items: center;
+  }
+
+  .tile {
+    position: relative;
+    height: 100%;
+    aspect-ratio: var(--tar);
+    min-width: 0;
+    container-type: size;
+  }
+
+  .tile img {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 100cqw;
+    height: 100cqh;
+    max-width: none;
+    object-fit: contain;
+    transform: translate(-50%, -50%) rotate(calc(var(--turn) * 90deg));
+  }
+
+  .tile img.sideways {
+    width: 100cqh;
+    height: 100cqw;
+  }
+
+  /* Lights: glow layers pulse slowly, each on its own timing, with the odd
+   * brief dip. Only opacity animates (no repaint), and only while the filler
+   * is on screen (.awake, set in the script below). */
+  .tile img.glow {
+    opacity: 0.5;
+    animation: alive var(--dur) ease-in-out var(--delay) infinite;
+    animation-play-state: paused;
+  }
+
+  .filler.awake img.glow {
+    animation-play-state: running;
+  }
+
+  @keyframes alive {
+    0% { opacity: 0.35; }
+    38% { opacity: 0.9; }
+    40% { opacity: 0.55; }
+    42% { opacity: 0.85; }
+    70% { opacity: 0.6; }
+    100% { opacity: 0.35; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .tile img.glow {
+      animation: none;
+    }
+  }
+
+  /* Phones: one piece per line, at its own proportions; no filler. */
+  @media (max-width: 700px) {
+    .row {
+      flex-direction: column;
+    }
+
+    .row > * {
+      flex: none;
+      width: 100%;
+    }
+
+    .filler {
+      display: none;
+    }
+  }
+</style>

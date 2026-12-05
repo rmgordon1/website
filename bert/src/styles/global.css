@@ -2,6 +2,16 @@
  * Global baseline styles
  * ------------------------------------------------------------------ */
 
+/* Inconsolata (SIL Open Font License, public/fonts/inconsolata-OFL.txt):
+ * the portfolio's monospace font. Regular weight, Latin subset. */
+@font-face {
+  font-family: 'Inconsolata';
+  src: url('/fonts/inconsolata-400.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
   --bg: #000;
   --fg: #fff;
@@ -26,6 +36,22 @@ body {
     sans-serif;
   -webkit-font-smoothing: antialiased;
   overflow: hidden; /* media-driven, full-screen layout */
+}
+
+/* Pages that scroll (BaseLayout's `scroll` prop), e.g. /portfolio.
+ * Only <html> scrolls: if <body> also had an overflow, it would become its own
+ * scroll container and position: sticky inside it would never stick. */
+html.scroll-page {
+  height: auto;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+html.scroll-page body {
+  height: auto;
+  min-height: 100%;
+  overflow: visible;
+  overflow-x: clip;
 }
 
 /* Black lives on <html> only (fallback before the video loads / letterbox

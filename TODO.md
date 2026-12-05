@@ -25,9 +25,9 @@ Tick art off in its own section; [All art](#all-art) below is the index.
 | A9 | Fish with www.thebertgordon.com on it | Transparent video 🍎 | Homepage | Fish layer |
 | A10 | Cockpit for portrait phones (maybe a crop of the current render: see the Portrait section) | Transparent video 🍎 (unless cropped in CSS) | Homepage | Portrait homepage |
 | A11 | Title screen ("Portfolio" in a screen) | Render | Portfolio | Top of the page |
-| A12 | Sub control objects, as filler | Renders | Portfolio | Project collages |
-| A13 | Screen border, for 9-slice | Render | Portfolio | Border round each piece |
-| A14 | Porthole with a transparent hole | Render | Portfolio | Portholes |
+| A12 | Sub control objects, as filler (done: `detail_*`) | Renders | Portfolio | — |
+| A13 | Screen border, for 9-slice (done: `border.png`) | Render | Portfolio | — |
+| A14 | Porthole with a transparent hole (done: `window_render_lighter`) | Render | Portfolio | — |
 | A15 | Tall fish video behind the portholes (under ~4000 px tall) | Video (plain mp4) | Portfolio | Portholes |
 | A16 | Water getting darker with depth | Tall gradient image | Portfolio | Portholes |
 | A17 | Monster behind the last porthole | Model / render | Portfolio | Last porthole |
@@ -118,40 +118,70 @@ Same as the Portfolio and Showdown screens. Two clips: `elephant_sim` (the scree
 - [ ] 💻 New portfolio menu navigation to replace the removed Projects menu
 
 ## Portfolio page (`/portfolio`) — before release
-`bert/src/pages/portfolio.astro` (a placeholder now). Everything in this section has to be done before release.
+`bert/src/pages/portfolio.astro`, with `bert/src/components/portfolio/` and `bert/src/lib/portfolio.ts`. One Markdown file per project in `bert/src/content/portfolio/` (the body is the description), newest first. Everything in this section has to be done before release.
+
+**Media naming:** `portfolio/<project>/<project>_<kind>_<nn>.<ext>`, kind = `render`, `video`, `model`, `reference`. Renders: `<name>.webp` (full size, for the pop-up) and `<name>_1600.webp` (the collage). Videos: `.mp4` (+ `.webm` if transparent) and `_poster.webp`. Models: `.glb` and `_still.webp` (A18). After adding files, run `tools/portfolio-sizes.py` so the collage knows their proportions. Preview before uploading: serve the files locally and build with `PUBLIC_MEDIA_BASE=<that address>`.
+
+### Media
+- [ ] 🛠 Upload the remade `portfolio_web/spider_mech/spider_mech_video_01_poster.webp` (the CDN still has the old one), then invalidate `/portfolio/spider_mech/*`
+- [ ] 🍎 Re-encode the TV mp4 smaller with `tools/screen-video.sh ~/Documents/DaVinci/tv.mov death_outside_the_head_tv`: the uploaded one is 20 MB (WebM: 1.1 MB) and has audio and timecode tracks
+- [ ] 🎨 Spider Mech model has no orange: in the `.glb`, `Scratched Metal Orange` and `Gray` share the same textures (the tint is a node chain the glTF exporter drops; `Painted metal light`/`dark` too). Bake the colours to textures in Blender and re-export, or have the viewer tint those materials as a stopgap
+- [ ] 💻 Shrink `subway_ghoul_model_01.glb`: 24 MB with PNG textures (Insubordinates is now Draco, 1.06 MB)
+- [ ] 🎨 Insubordinates model: the eyes and teeth are misaligned with the body in the viewer (check their transforms, parenting and constraints in Blender, then re-export)
+- [ ] 💻 Descriptions: only Death Outside the Head, Jettison and Monster House have one
+- [x] 💻 Rename everything to the scheme and make web copies (WebP; videos re-encoded to H.264, silent audio dropped)
+- [x] 💻 Death Outside the Head's videos play inside the TV (`tv:` in its content file, `TvSwitch.astro`), in the collage and the pop-up, with a TV on/off switch that's remembered. The TV section is gone
+- [x] 💻 Donut project: a render and a video
+- [x] 🛠 Upload `portfolio_web/` to CloudFront as `portfolio/` (`rename_map.txt` in it lists what each original became); all 72 CDN files the site uses checked on 4 Dec
+- [x] 🛠 Upload the TV (`.webm`, and the HEVC `.mp4` for Safari), Donut, and the Spider Mech mp4
 
 ### Top of the page
 - [ ] 🎨 **A11** Render the title screen
-- [ ] 💻 Title inside a screen, like the screens on the homepage — ⏳ needs A11
-- [ ] 💻 A short instruction: the images, videos and models below can be clicked to interact with them
+- [ ] 💻 Title inside a screen, like the screens on the homepage — ⏳ needs A11 (a CSS stand-in for now)
+- [x] 💻 A short instruction: the images, videos and models below can be clicked to interact with them
+
+### Text
+- [x] 💻 Font: Inconsolata (free, SIL Open Font License; `bert/public/fonts/`), a Consolas look-alike. Consolas itself needs a paid web licence from Monotype
+
+### Navigation
+- [ ] 💻 Corner button back to `/home`: a placeholder now
 
 ### Projects
-- [ ] 💻 One file per project (Astro content collection: title, description, list of media on CloudFront), so adding a project never touches the layout. Each 3D model entry lists both its model file and its still image (A18)
-- [ ] 💻 One section per project as you scroll down, each with a title and a description
-- [ ] 🎨 **A12** Render the sub's control objects, for filler
-- [ ] 💻 Each project's images, videos and 3D models shown together as a hand-arranged collage (CSS grid), with filler — ⏳ needs A12
-- [ ] 💻 Clicking any piece opens it large in a pop-up (`<dialog>`): full-size image, video with controls, or a 3D model you can spin
-- [ ] 💻 Videos load only when they come near the screen, and pause when they leave it. Autoplaying ones need `muted playsinline` for iPhones
+- [ ] 💻 Filler: the same panel can repeat in both strips of one cell (make the picker avoid it); maybe try `FILLER_LINES` 3 (denser) or another `FILLER_FILL` in `bert/src/lib/portfolio.ts`
+- [ ] 🎨 Filler movement: render the gauge needles and dial pointers on their own (plus the panels without them) so they can twitch and turn
+- [x] 🎨 **A12** Render the sub's control objects, for filler (`portfolio/images/detail_*`)
+- [x] 💻 One file per project (Astro content collection), so adding a project never touches the layout
+- [x] 💻 One section per project as you scroll down, each with a title, dates and a description
+- [x] 💻 Each project's pieces in a collage, with filler: rows of equal height that fill the width, built at build time. Filler panels are never cropped: each filler cell is 2 half-height strips of whole panels (turned to fit), evenly spaced
+- [x] 🛠 Upload the filler glow layers (`detail_{buttons,keys,switches}_glow_{1,2}.webp`)
+- [x] 💻 Filler lights: the red/lit parts of the buttons, keys and switches pulse slowly, each set on its own timing (`tools/portfolio-glow.py` makes the glow layers; CSS opacity only, paused off screen and for reduced motion)
+- [x] 💻 Clicking any piece opens it large in a pop-up (`<dialog>`): full-size image or video with controls
+- [x] 💻 Videos load only when they come near the screen, and pause when they leave it (`muted playsinline`)
 
-### Border round each piece
-- [ ] 🎨 **A13** Render the screen border once in Blender (the same style as the sub's screens)
-- [ ] 💻 Use it as a 9-slice CSS `border-image`, so corners stay exact and edges stretch to any size — ⏳ needs A13
+### Frame round each project section
+- [x] 🛠 Upload `frame_outer.webp` and `frame_lip.webp` to `portfolio/images/`
+- [x] 🎨 **A13** Render the screen border (`border.png`)
+- [x] 💻 A 9-slice frame round each project section, cut from `border.png` by `tools/portfolio-frame.py`: outer frame + rivet rail repeat (cut where the screw pattern mirrors, so it meets the corners cleanly), inner lip stretches. Pieces keep a plain CSS border
 
 ### 3D models
-- [ ] 🎨 **A18** For every 3D model in the portfolio, deliver **two files**: the model itself and a still image of it (rendered in Blender). The collage shows the image; clicking it opens the pop-up and loads the model
+- [ ] 🎨 **A18** For every 3D model in the portfolio, deliver **two files**: the model itself and a still image of it (rendered in Blender), as `<project>_model_01_still.webp`. Until then the collage shows a "3D model" panel
 - [ ] 💻 Decide how to load the high-res models as the user scrolls to them (to revisit). The collage shows the still render; only an opened model is live (browsers allow about 16 live 3D views per page) — ⏳ needs A18
+- [x] 💻 The 3D viewer in the pop-up: three.js (`bert/src/lib/modelViewer.ts`), loaded only when a model opens, styled as a sub monitor: studio light with a faint teal rim, scanlines, readouts (name, triangles, angle), Reset / Auto-rotate, a terminal-style loading bar. Draco decoder copied to `bert/public/draco/`
 
 ### Portholes between sections
-Pin and scrub: when a porthole reaches the screen it locks in place (`position: sticky`) and the user's scrolling moves the fish video up behind the glass, faster than the page, to feel like going deeper. Scrolling back rises again. GSAP ScrollTrigger or about 50 lines by hand.
-- [ ] 🎨 **A14** Render the porthole as an image with a transparent hole
+Pin and scrub, built (`Porthole.astro`): each porthole pins (`position: sticky`) while the page scrolls on, and the water behind the glass moves up and gets darker with depth. The porthole is `portfolio/images/window_render_lighter` on the `window_blank` wall.
+- [ ] ❓ Decide: replace A15/A16 with one small depth gradient (~256 × 4096, sliced per porthole by depth) plus one seamless, vertically tiling detail texture or video loop, so the art doesn't depend on the number of projects? (proposed 4 Dec, no answer yet)
 - [ ] 🎨 **A15** Render the tall fish video. Plain mp4 (no transparency needed). Keep it under about 4000 px tall: phones, iPhones especially, struggle to decode taller video
 - [ ] 🎨 **A16** Render the water getting darker with depth as one tall gradient image, with the fish video on top, so the video can stay small
-- [ ] 💻 Pin-and-scrub portholes — ⏳ needs A14, A15, A16
+- [ ] 💻 Swap the placeholder colour gradient behind the glass for A16 + A15 — ⏳ needs A15, A16
 - [ ] 🎨 **A17** The monster
 - [ ] 💻 The last porthole, at the end of the page, looks out on the monster — ⏳ needs A17
+- [x] 🎨 **A14** Render the porthole as an image with a transparent hole (`window_render_lighter`)
+- [x] 💻 Pin-and-scrub portholes, with a colour gradient as the water
 
 ### Phones
-- [ ] 💻 Let this page work in portrait: drop the "rotate to landscape" prompt here (it comes from `bert/src/layouts/BaseLayout.astro`, on every page)
+- [ ] 💻 Check on a real iPhone (tested only in a headless browser at 390 × 844): one piece per line, no filler, porthole sized to the screen
+- [x] 💻 Let this page work in portrait (the "rotate to landscape" prompt is gone site-wide)
 
 ## Pokémon Showdown (`/showdown`) — after release
 A clone of the open-source Pokémon Showdown **server** (`pokemon-showdown`, not the client), with the custom game mode on its own git branch. Rough goals for now; to be fleshed out when the work starts.

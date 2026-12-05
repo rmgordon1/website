@@ -11,7 +11,9 @@ export const CDN_BASE = 'https://dx09qkoz6th2f.cloudfront.net';
 
 // Homepage videos live at `${CDN_BASE}/homepage/<file>.webm` (and matching .mp4).
 // Set to '' to fall back to files in /public during local-only work.
-export const MEDIA_BASE = CDN_BASE;
+// PUBLIC_MEDIA_BASE overrides it for a build or dev run, e.g. to preview media
+// before it's uploaded: PUBLIC_MEDIA_BASE=http://localhost:4400 npm run dev
+export const MEDIA_BASE: string = import.meta.env.PUBLIC_MEDIA_BASE ?? CDN_BASE;
 
 /** Build an absolute URL for a media asset (CloudFront in production). */
 export function mediaUrl(path: string): string {

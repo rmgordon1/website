@@ -63,3 +63,9 @@ devlog/
 
 # Claude Code project instructions (local only)
 CLAUDE.md
+
+# local media/build helper scripts (root only; threejs/tools/ stays tracked)
+/tools/
+
+# Consolas downloads: not licensed for the web, never commit or host
+consolas-*

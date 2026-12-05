@@ -12,13 +12,15 @@ import { site, url } from '../config/site';
 interface Props {
   title?: string;
   description?: string;
+  /** A page that scrolls (the default is one fixed, full-screen view). */
+  scroll?: boolean;
 }
 
-const { title = site.title, description = site.description } = Astro.props;
+const { title = site.title, description = site.description, scroll = false } = Astro.props;
 ---
 
 <!doctype html>
-<html lang="en">
+<html lang="en" class:list={{ 'scroll-page': scroll }}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
