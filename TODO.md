@@ -151,7 +151,7 @@ Same as the Portfolio and Showdown screens. Two clips: `elephant_sim` (the scree
 ### Navigation
 - [ ] 💻 Check the Portfolio ⇄ Home flight on a real iPhone and in Safari (headless Chromium checked desktop, WebM only)
 - [x] 🛠 `home.mp4` and `home_reverse.mp4` on the CDN (the user's HEVC, `hvc1`, plays in Safari; checked 16 Dec)
-- [x] 💻 Corner Home button (`portfolio/images/home`, `home_reverse` on hover), the same size as the cockpit's Portfolio screen. Clicking Portfolio on `/home`: black behind the button, it travels up, then left into the corner, turns into Home, and `/portfolio` fades in behind it. Clicking Home runs it backwards (`bert/src/lib/flyButton.ts`, about 1.2 s; plain navigation for reduced motion or new-tab clicks). In the projects' screw frame, which fades in once the page has, and out before the flight back (16 Dec)
+- [x] 💻 Corner Home button (`portfolio/images/home`, `home_reverse` on hover), the same size as the cockpit's Portfolio screen. Clicking Portfolio on `/home`: black behind the button, it travels up, then left into the corner, turns into Home, and `/portfolio` fades in behind it. Clicking Home runs it backwards (`bert/src/lib/flyButton.ts`, about 1.2 s; plain navigation for reduced motion or new-tab clicks). Bare, flush in the top-left corner (a framed strip across the top was tried and dropped, 16 Dec) (16 Dec)
 
 ### Projects
 - [ ] 💻 Filler: the same panel can repeat in both strips of one cell (make the picker avoid it); maybe try `FILLER_LINES` 3 (denser) or another `FILLER_FILL` in `bert/src/lib/portfolio.ts`

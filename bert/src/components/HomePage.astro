@@ -145,7 +145,7 @@ const screens: Screen[] = [
   /* The Portfolio button's flight to /portfolio, and the arrival back from it.
    * See lib/flyButton.ts. */
   import {
-    BOX, T, blackOut, cornerOffset, fitVideo, pickSrc, plainClick, prefetch,
+    BOX, MARGIN, T, blackOut, fitVideo, pickSrc, plainClick, prefetch,
     reducedMotion, setArrival, swap, travel, wait, whenReady,
   } from '../lib/flyButton';
 
@@ -198,7 +198,7 @@ const screens: Screen[] = [
 
       await wait(T.fade);
       const r = fly.getBoundingClientRect();
-      await travel(fly, cornerOffset(u) - r.left, cornerOffset(u) - r.top, 'y');
+      await travel(fly, MARGIN - r.left, MARGIN - r.top, 'y');
       await whenReady(home, 1000);
       await swap([lit], home);
       setArrival('portfolio');

@@ -15,19 +15,8 @@
 /** The button's box on the 1920×1080 canvas (measured from the videos). */
 export const BOX = { x: 488, y: 239, w: 216, h: 174 };
 
-/** Gap between the Home button's screw frame and the corner of the screen, px. */
-export const MARGIN = 16;
-
-/** How thick the screw frame round the Home button shows, in px of the
- *  1920×1080 canvas (the CSS --t on .home-frame in portfolio.astro). */
-export const FRAME_T = 24;
-
-/** Where the Home button sits, from the top-left corner of the screen, at
- *  scale `u`: the margin, then the frame and the strip of screen inside its
- *  lip (221 of the frame render's 186 px thickness; see .home-screen). */
-export function cornerOffset(u: number): number {
-  return MARGIN + (221 / 186) * FRAME_T * u;
-}
+/** Gap between the Home button and the top-left corner of the screen, px. */
+export const MARGIN = 0;
 
 /** Timings in ms: black fade, each leg of the trip, the button swap, and the
  *  fade-in of the page on arrival. */

@@ -64,11 +64,9 @@ const n = projects.length;
   </script>
 
   {/* Corner button back to the cockpit, the same size as the cockpit's
-      Portfolio screen, in the projects' screw frame. `rest` and `lit` (on
-      hover) are the Home button; `back` is the lit Portfolio button, loaded
-      on hover for the flight back. */}
-  <div class="framed home-frame" id="home-frame" style={frameVars}>
-  <div class="home-screen">
+      Portfolio screen. `rest` and `lit` (on hover) are the Home button;
+      `back` is the lit Portfolio button, loaded on hover for the flight
+      back. */}
   <a
     class="home-button"
     href={url('/home')}
@@ -84,9 +82,6 @@ const n = projects.length;
     ))}
     <video class="back" muted loop playsinline preload="none" aria-hidden="true"></video>
   </a>
-  </div>
-  <div class="frame-bolts" aria-hidden="true"><i class="frame-unit"></i></div>
-  </div>
   <div class="fly-cover" aria-hidden="true"></div>
 
   <main class="portfolio" style={`--wall: url(${wall}); ${frameVars}`}>
@@ -209,7 +204,6 @@ const n = projects.length;
 
   if (btn && cover) {
     const back = btn.querySelector<HTMLVideoElement>('.back')!;
-    const frame = document.querySelector<HTMLElement>('.home-frame');
     const faces = [...btn.querySelectorAll<HTMLVideoElement>('.rest, .lit')];
     let busy = false;
 
@@ -231,7 +225,6 @@ const n = projects.length;
       busy = true;
       load();
       back.play().catch(() => {});
-      frame?.classList.add('frame-off');
       cover.style.pointerEvents = 'auto';
       await cover.animate([{ opacity: 0 }, { opacity: 1 }], {
         duration: T.fade, easing: 'ease-out', fill: 'forwards',
@@ -252,7 +245,6 @@ const n = projects.length;
       if (!e.persisted || !busy) return;
       [btn, cover, back, ...faces].forEach((el) => el.getAnimations().forEach((a) => a.cancel()));
       cover.style.pointerEvents = '';
-      frame?.classList.remove('frame-off');
       back.pause();
       busy = false;
     });
@@ -443,67 +435,26 @@ const n = projects.length;
    * HomePage.astro's .stage__frame width (desktop, then phones and tablets),
    * and --bu is one px of its 1920×1080 canvas. The videos are drawn on that
    * canvas, so each is placed to show only the button's box (488, 239,
-   * 216×174; BOX in lib/flyButton.ts).
-   * Round it, the projects' screw frame (.framed), 24 canvas px thick
-   * (FRAME_T), 16px from the corner (MARGIN). .home-screen is the dark strip
-   * inside the frame's lip, so the lip doesn't cover the button's edges:
-   * the button ends up cornerOffset() from the corner. The frame is hidden
-   * while the page fades in from the flight (html.fly-in) and fades in
-   * after; it fades out (.frame-off) before the flight back. */
-  .framed.home-frame {
+   * 216×174; BOX in lib/flyButton.ts). Flush in the corner (MARGIN 0). */
+  .home-button {
     --frame-w: min(100vw, 100svh * 16 / 9);
     --bu: calc(var(--frame-w) / 1920);
-    --t: calc(24 * var(--bu));
     position: fixed;
-    top: 16px;
-    left: 16px;
+    top: 0;
+    left: 0;
     z-index: 50;
-  }
-
-  @media (hover: none) and (pointer: coarse) {
-    .framed.home-frame {
-      --frame-w: min(max(100vw, 100svh * 16 / 9), 100vw / 0.54, 100svh / 0.42 * 16 / 9);
-    }
-  }
-
-  .home-screen {
-    padding: calc(35 * var(--u) + 2px);
-    background: #07090a;
-  }
-
-  .home-frame::before,
-  .home-frame::after,
-  .home-frame .frame-bolts {
-    transition: opacity 0.25s ease;
-  }
-
-  .home-screen {
-    transition: background-color 0.25s ease;
-  }
-
-  /* Hidden: the frame, and the dark strip (not the button inside it). */
-  :global(html.fly-in) .home-frame::before,
-  :global(html.fly-in) .home-frame::after,
-  :global(html.fly-in) .home-frame .frame-bolts,
-  .home-frame.frame-off::before,
-  .home-frame.frame-off::after,
-  .home-frame.frame-off .frame-bolts {
-    opacity: 0;
-  }
-
-  :global(html.fly-in) .home-screen,
-  .home-frame.frame-off .home-screen {
-    background-color: transparent;
-  }
-
-  .home-button {
-    position: relative;
     display: block;
     width: calc(216 * var(--bu));
     height: calc(174 * var(--bu));
     overflow: hidden;
     border-radius: calc(6 * var(--bu));
     background: #000;
+  }
+
+  @media (hover: none) and (pointer: coarse) {
+    .home-button {
+      --frame-w: min(max(100vw, 100svh * 16 / 9), 100vw / 0.54, 100svh / 0.42 * 16 / 9);
+    }
   }
 
   .home-button video {
@@ -530,8 +481,9 @@ const n = projects.length;
   }
 
   .home-button:focus-visible {
+    /* Inside, as the button is flush with the screen edges. */
     outline: 2px solid var(--accent, #ff7a62);
-    outline-offset: 3px;
+    outline-offset: -2px;
   }
 
   /* Black over the page, under the Home button: faded out on arrival from
