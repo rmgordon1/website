@@ -38,8 +38,8 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 export interface ViewerHooks {
   /** Download progress, 0–1 (null when the size is unknown). */
   onProgress(fraction: number | null, bytes: number): void;
-  /** Model is in: its triangle count. */
-  onLoaded(triangles: number): void;
+  /** Model is in. */
+  onLoaded(): void;
   onError(message: string): void;
   /** Camera's angle round the model, degrees 0–359, while it changes. */
   onAngle(degrees: number): void;
@@ -201,12 +201,7 @@ export function open(host: HTMLElement, url: string, hooks: ViewerHooks): Viewer
       controls.maxPolarAngle = Math.PI * 0.55; // not far below the floor
       reset();
 
-      let tris = 0;
-      model.traverse((o) => {
-        const g = (o as Mesh).isMesh ? (o as Mesh).geometry : undefined;
-        if (g) tris += (g.index ? g.index.count : g.attributes.position.count) / 3;
-      });
-      hooks.onLoaded(Math.round(tris));
+      hooks.onLoaded();
     },
     (e) => {
       if (!closed) hooks.onProgress(e.lengthComputable && e.total ? e.loaded / e.total : null, e.loaded);

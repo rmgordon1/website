@@ -4,10 +4,14 @@
  *
  * When the porthole reaches the screen it stays put (position: sticky) while
  * the page scrolls on for SCRUB; the water behind the glass moves up as you
- * go, darker with depth. Scrolling back rises again.
+ * go. Scrolling back rises again.
  *
- * The water is a colour gradient for now. Later: the tall depth gradient (A16)
- * with the fish video (A15) on top, and the monster (A17) behind the last
+ * The water is deep_blue (1080 x 1920, 18 s loop, its own blue-to-dark
+ * gradient): shown glass-wide, panned from its top to its bottom by scroll,
+ * and shaded darker the deeper the porthole sits on the page. It plays only
+ * while the porthole is on screen. A fine moving grain on top
+ * (/static/images/grain.png) hides the blocks that compression leaves in the
+ * dark water, where the render's own grain is lost. Later: the monster (A17) behind the last
  * porthole.
  *
  * The porthole render (window_render_lighter) is the same wall as the page
@@ -21,32 +25,24 @@ interface Props {
   from: number;
   to: number;
   last?: boolean;
+  /** Flip the water video left to right (every other porthole, so they don't all look the same). */
+  mirror?: boolean;
 }
-const { from, to, last = false } = Astro.props;
+const { from, to, last = false, mirror = false } = Astro.props;
 
-// Surface teal to near-black.
-const STOPS: [number, number, number][] = [
-  [64, 170, 190],
-  [22, 92, 128],
-  [8, 38, 70],
-  [3, 12, 26],
-  [1, 3, 8],
-];
-function color(d: number) {
-  const x = Math.min(Math.max(d, 0), 1) * (STOPS.length - 1);
-  const i = Math.min(Math.floor(x), STOPS.length - 2);
-  const t = x - i;
-  const c = STOPS[i].map((v, k) => Math.round(v + (STOPS[i + 1][k] - v) * t));
-  return `rgb(${c.join(' ')})`;
-}
-const style = `--top: ${color(from)}; --mid: ${color((from + to) / 2)}; --bottom: ${color(to)}; --wall: url(${mediaUrl('/portfolio/images/window_blank.webp')})`;
+const water = (ext: string) => mediaUrl(`/portfolio/images/deep_blue.${ext}`);
+const style = `--from: ${from}; --to: ${to}; --flip: ${mirror ? -1 : 1}; --wall: url(${mediaUrl('/portfolio/images/window_blank.webp')})`;
 ---
 
 <div class="porthole" class:list={{ last }} style={style} data-porthole>
   <div class="stage">
     <div class="window">
       <div class="glass">
-        <div class="water"></div>
+        <video class="water" muted loop playsinline preload="none" aria-hidden="true">
+          <source src={water('webm')} type='video/webm; codecs="vp9"' />
+          <source src={water('mp4')} type="video/mp4" />
+        </video>
+        <div class="grain" aria-hidden="true"></div>
       </div>
       <img src={mediaUrl('/portfolio/images/window_render_lighter.webp')} alt="" decoding="async" loading="lazy" />
     </div>
@@ -76,6 +72,18 @@ const style = `--top: ${color(from)}; --mid: ${color((from + to) / 2)}; --bottom
   addEventListener('scroll', queue, { passive: true });
   addEventListener('resize', queue);
   update();
+
+  // Play the water only while its porthole is on screen (still for reduced motion).
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const seen = new IntersectionObserver((entries) => {
+    for (const e of entries) {
+      const v = e.target.querySelector('video')!;
+      if (!e.isIntersecting) v.pause();
+      else if (still) v.preload = 'auto';
+      else v.play().catch(() => {});
+    }
+  });
+  for (const el of portholes) seen.observe(el);
 </script>
 
 <style>
@@ -131,25 +139,62 @@ const style = `--top: ${color(from)}; --mid: ${color((from + to) / 2)}; --bottom
     translate: -50% -50%;
     border-radius: 50%;
     overflow: hidden;
-    background: var(--bottom);
+    /* Until the video is in: its own colours, top and bottom. */
+    background: linear-gradient(180deg, rgb(41 53 122), rgb(45 47 60));
   }
 
-  /* A strip four glasses tall, drawn from this porthole's depth range, slid up
-   * by scroll progress. The faint bands make the movement readable until the
-   * fish video (A15) is in. */
+  /* Darker the deeper the porthole, and through each one as you scroll. */
+  .glass::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: #000;
+    opacity: calc((var(--from) + (var(--to) - var(--from)) * var(--p, 0)) * 0.7);
+    pointer-events: none;
+  }
+
+  /* The video, glass-wide, so 1920 / 1080 = 1.78 glasses tall: slid up by
+   * scroll progress until its bottom meets the glass's (0.78 / 1.78 = 43.75%
+   * of its own height). */
   .water {
     position: absolute;
     left: 0;
-    right: 0;
     top: 0;
-    height: 400%;
-    transform: translate3d(0, calc(var(--p, 0) * -75%), 0);
-    background:
-      repeating-linear-gradient(180deg, transparent 0 7%, rgb(255 255 255 / 0.05) 7% 7.6%),
-      radial-gradient(ellipse 30% 4% at 30% 20%, rgb(255 255 255 / 0.08), transparent),
-      radial-gradient(ellipse 25% 3% at 70% 55%, rgb(255 255 255 / 0.06), transparent),
-      linear-gradient(180deg, var(--top), var(--mid) 50%, var(--bottom));
+    width: 100%;
+    max-width: none;
+    aspect-ratio: 1080 / 1920;
+    object-fit: cover;
+    transform: translate3d(0, calc(var(--p, 0) * -43.75%), 0) scaleX(var(--flip, 1));
     will-change: transform;
+  }
+
+  /* Grey noise centred on mid-grey: overlay leaves the average brightness
+   * alone and adds about ±1.5 shades in the dark water. Jumps to a new
+   * offset every frame or so, like film grain. */
+  .grain {
+    position: absolute;
+    inset: -64px;
+    background: url('/static/images/grain.png') 0 0 / 128px 128px repeat;
+    mix-blend-mode: overlay;
+    pointer-events: none;
+    animation: grain 0.34s steps(1) infinite;
+  }
+
+  @keyframes grain {
+    0% { transform: translate(0, 0); }
+    12.5% { transform: translate(-37px, 21px); }
+    25% { transform: translate(18px, -45px); }
+    37.5% { transform: translate(-52px, -11px); }
+    50% { transform: translate(41px, 33px); }
+    62.5% { transform: translate(-9px, 58px); }
+    75% { transform: translate(27px, -26px); }
+    87.5% { transform: translate(-48px, 47px); }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .grain {
+      animation: none;
+    }
   }
 
   .last {

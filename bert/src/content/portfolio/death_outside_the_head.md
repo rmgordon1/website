@@ -16,3 +16,5 @@ media:
 ---
 
 An attempt at recreating Salvador Dalí's painting of the same name (also referred to as *Paul Éluard*). Included is a digital scan of the original.
+
+This was the original concept for the homepage. Its videos play on an old TV, which you can switch off to see them on their own.

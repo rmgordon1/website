@@ -8,3 +8,5 @@ media:
   - name: video_01
     crop: 1.1444 # 1236 x 1080: the picture without its black side bars
 ---
+
+Hard-surface modeling practice.

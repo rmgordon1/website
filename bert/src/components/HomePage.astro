@@ -64,6 +64,15 @@ const screens: Screen[] = [
 ---
 
 <BaseLayout title="Bert">
+  {/* Coming back from /portfolio (see lib/flyButton.ts): start black with
+      only the Portfolio button showing, before the first paint. */}
+  <script is:inline slot="head">
+    try {
+      var fly = JSON.parse(sessionStorage.getItem('bert:fly') || 'null');
+      sessionStorage.removeItem('bert:fly');
+      if (fly && fly.to === 'home' && Date.now() - fly.at < 10000) document.documentElement.classList.add('fly-in');
+    } catch (e) {}
+  </script>
   {/* 16:9 stage: shrinks to the visible viewport (100svh) so mobile URL chrome
       cannot cover the scene. All media + hotspots live inside this frame so
       they stay aligned as the box letterboxes. */}
@@ -81,10 +90,13 @@ const screens: Screen[] = [
         class="screen-hotspot"
         href={s.href}
         aria-label={s.label}
+        data-id={s.id}
+        data-home-webm={s.id === 'portfolio' ? mediaUrl('/portfolio/images/home.webm') : undefined}
+        data-home-mp4={s.id === 'portfolio' ? mediaUrl('/portfolio/images/home.mp4') : undefined}
         style={`--x: ${s.x}%; --y: ${s.y}%; --w: ${s.w}%; --h: ${s.h}%;`}
       ></a>
       {s.video && (
-        <div class="screen-video" aria-hidden="true">
+        <div class="screen-video" data-id={s.id} aria-hidden="true">
           <TransparentVideo
             webmSrc={mediaUrl(`/homepage/${s.video}.webm`)}
             hevcSrc={mediaUrl(`/homepage/${s.video}.mp4`)}
@@ -120,10 +132,104 @@ const screens: Screen[] = [
     alt="Sci-fi cockpit control panel"
   />
 
+  {/* Black layer for the arrival from /portfolio, over everything but the
+      Portfolio button. */}
+  <div class="fly-cover" aria-hidden="true"></div>
+
   </div>
   </div>
 
 </BaseLayout>
+
+<script>
+  /* The Portfolio button's flight to /portfolio, and the arrival back from it.
+   * See lib/flyButton.ts. */
+  import {
+    BOX, T, blackOut, cornerOffset, fitVideo, pickSrc, plainClick, prefetch,
+    reducedMotion, setArrival, swap, travel, wait, whenReady,
+  } from '../lib/flyButton';
+
+  const html = document.documentElement;
+  const link = document.querySelector<HTMLAnchorElement>('.screen-hotspot[data-id="portfolio"]');
+  const frame = document.querySelector<HTMLElement>('.stage__frame');
+  const holder = document.querySelector<HTMLElement>('.screen-video[data-id="portfolio"] transparent-video');
+  let undo: (() => void) | null = null;
+
+  if (link && frame && holder) {
+    link.addEventListener('pointerenter', () => prefetch(link.href));
+
+    link.addEventListener('click', async (e) => {
+      const lit = holder.querySelector('video');
+      if (!lit || undo || !plainClick(e) || reducedMotion()) return;
+      e.preventDefault();
+      prefetch(link.href);
+
+      // The flying button: a window cut to the button's box, at the cockpit's
+      // scale, holding the lit Portfolio video (moved, so it keeps playing)
+      // and the Home video, hidden until the swap.
+      const f = frame.getBoundingClientRect();
+      const u = f.width / 1920;
+      const fly = document.createElement('div');
+      fly.style.cssText =
+        `position:fixed;z-index:1000;overflow:hidden;pointer-events:none;` +
+        `left:${f.left + BOX.x * u}px;top:${f.top + BOX.y * u}px;width:${BOX.w * u}px;height:${BOX.h * u}px`;
+      const home = document.createElement('video');
+      home.muted = true;
+      home.loop = true;
+      home.playsInline = true;
+      home.src = pickSrc(link.dataset.homeWebm!, link.dataset.homeMp4!);
+      fitVideo(lit, u);
+      fitVideo(home, u);
+      home.style.opacity = '0';
+      fly.append(lit, home);
+      const cover = blackOut();
+      document.body.append(cover, fly);
+      lit.play().catch(() => {});
+      home.play().catch(() => {});
+
+      undo = () => {
+        [lit, home, fly].forEach((el) => el.getAnimations().forEach((a) => a.cancel()));
+        lit.removeAttribute('style');
+        holder.append(lit);
+        cover.remove();
+        fly.remove();
+        undo = null;
+      };
+
+      await wait(T.fade);
+      const r = fly.getBoundingClientRect();
+      await travel(fly, cornerOffset(u) - r.left, cornerOffset(u) - r.top, 'y');
+      await whenReady(home, 1000);
+      await swap([lit], home);
+      setArrival('portfolio');
+      location.href = link.href;
+    });
+  }
+
+  // Back button after the flight: the page comes back from the cache as it
+  // was left (black), so put it back together.
+  window.addEventListener('pageshow', (e) => {
+    if (e.persisted && undo) undo();
+  });
+
+  // Arrival from /portfolio: the button is lit in place on a black screen.
+  // Once the cockpit can draw, fade the black away, then let the button go
+  // back to its resting picture.
+  if (html.classList.contains('fly-in')) {
+    const cover = document.querySelector<HTMLElement>('.fly-cover')!;
+    const videos = [...document.querySelectorAll<HTMLVideoElement>('video.bg-media')];
+    const lit = holder?.querySelector('video');
+    if (lit) videos.push(lit);
+    Promise.all(videos.map((v) => whenReady(v, 1500))).then(async () => {
+      const a = cover.animate([{ opacity: 1 }, { opacity: 0 }], {
+        duration: T.reveal, easing: 'ease-in', fill: 'forwards',
+      });
+      await a.finished;
+      html.classList.remove('fly-in');
+      a.cancel();
+    });
+  }
+</script>
 
 <style>
   /* ---- 16:9 stage ---------------------------------------------------- *
@@ -233,6 +339,28 @@ const screens: Screen[] = [
     height: 100%;
     object-fit: cover;
     object-position: center;
+  }
+
+  /* ---- Arrival from /portfolio ----------------------------------------
+   * html.fly-in is set before the first paint by the head script. Black over
+   * the cockpit (z 25), with the lit Portfolio button above it (z 26). */
+  .fly-cover {
+    position: absolute;
+    inset: 0;
+    z-index: 25;
+    background: #000;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  :global(html.fly-in) .fly-cover {
+    opacity: 1;
+  }
+
+  :global(html.fly-in) .screen-video[data-id='portfolio'] {
+    opacity: 1;
+    z-index: 26;
+    transition: none;
   }
 
   /* ---- Hover hotspots over each cockpit screen ------------------------ *

@@ -28,10 +28,10 @@ Tick art off in its own section; [All art](#all-art) below is the index.
 | A12 | Sub control objects, as filler (done: `detail_*`) | Renders | Portfolio | — |
 | A13 | Screen border, for 9-slice (done: `border.png`) | Render | Portfolio | — |
 | A14 | Porthole with a transparent hole (done: `window_render_lighter`) | Render | Portfolio | — |
-| A15 | Tall fish video behind the portholes (under ~4000 px tall) | Video (plain mp4) | Portfolio | Portholes |
-| A16 | Water getting darker with depth | Tall gradient image | Portfolio | Portholes |
-| A17 | Monster behind the last porthole | Model / render | Portfolio | Last porthole |
-| A18 | A still image of every 3D model in the portfolio, **in addition to the model file** | Renders | Portfolio | Project collages |
+| A15 | Water video behind the portholes (done: `deep_blue`, also covers A16) | Video (plain mp4) | Portfolio | — |
+| A16 | Water getting darker with depth (done: part of `deep_blue`) | — | Portfolio | — |
+| A17 | Monster behind the last porthole | Model / render | Portfolio (after release) | Last porthole |
+| A18 | A still image of every 3D model in the portfolio, **in addition to the model file** | Renders | Portfolio (after release) | Project collages |
 | A19 | Centrifuge | Model | Pokémon Showdown (after release) | Centrifuge background |
 | A20 | Pokémon models | Models (source to decide) | Pokémon Showdown (after release) | Centrifuge background |
 | A21 | Top-right screen: "About" | Transparent video 🍎 | About me (after release) | About hotspot |
@@ -54,6 +54,10 @@ For iPhones, videos that play on their own also need `muted` and `playsinline` i
 
 ## Elephant simulator — before release
 Everything in this section has to be done before release.
+
+### Performance
+- [x] 💻 Freeze after the loading screen fixed (5 Dec, `9ef6292`): 3 hidden warm-up frames during the black screen, the intro waits for all models, lights stay counted while the world is hidden, PCF shadows on low quality
+- [x] 💻 Intro checked on a real iPhone after the freeze fix (user, by 16 Dec)
 
 ### Castles: make north and south visually distinct
 - [ ] 🎨 **A1** Remake the south castle in Blender: darker colours and a sharper model
@@ -123,28 +127,31 @@ Same as the Portfolio and Showdown screens. Two clips: `elephant_sim` (the scree
 **Media naming:** `portfolio/<project>/<project>_<kind>_<nn>.<ext>`, kind = `render`, `video`, `model`, `reference`. Renders: `<name>.webp` (full size, for the pop-up) and `<name>_1600.webp` (the collage). Videos: `.mp4` (+ `.webm` if transparent) and `_poster.webp`. Models: `.glb` and `_still.webp` (A18). After adding files, run `tools/portfolio-sizes.py` so the collage knows their proportions. Preview before uploading: serve the files locally and build with `PUBLIC_MEDIA_BASE=<that address>`.
 
 ### Media
-- [ ] 🛠 Upload the remade `portfolio_web/spider_mech/spider_mech_video_01_poster.webp` (the CDN still has the old one), then invalidate `/portfolio/spider_mech/*`
 - [ ] 🍎 Re-encode the TV mp4 smaller with `tools/screen-video.sh ~/Documents/DaVinci/tv.mov death_outside_the_head_tv`: the uploaded one is 20 MB (WebM: 1.1 MB) and has audio and timecode tracks
-- [ ] 🎨 Spider Mech model has no orange: in the `.glb`, `Scratched Metal Orange` and `Gray` share the same textures (the tint is a node chain the glTF exporter drops; `Painted metal light`/`dark` too). Bake the colours to textures in Blender and re-export, or have the viewer tint those materials as a stopgap
-- [ ] 💻 Shrink `subway_ghoul_model_01.glb`: 24 MB with PNG textures (Insubordinates is now Draco, 1.06 MB)
-- [ ] 🎨 Insubordinates model: the eyes and teeth are misaligned with the body in the viewer (check their transforms, parenting and constraints in Blender, then re-export)
-- [ ] 💻 Descriptions: only Death Outside the Head, Jettison and Monster House have one
+- [ ] 🎨 Spider Mech: the `Painted metal light`/`dark` tints and the orange's AO edge wear are still lost in export (procedural nodes). Bake in Blender if they matter
 - [x] 💻 Rename everything to the scheme and make web copies (WebP; videos re-encoded to H.264, silent audio dropped)
 - [x] 💻 Death Outside the Head's videos play inside the TV (`tv:` in its content file, `TvSwitch.astro`), in the collage and the pop-up, with a TV on/off switch that's remembered. The TV section is gone
 - [x] 💻 Donut project: a render and a video
 - [x] 🛠 Upload `portfolio_web/` to CloudFront as `portfolio/` (`rename_map.txt` in it lists what each original became); all 72 CDN files the site uses checked on 4 Dec
 - [x] 🛠 Upload the TV (`.webm`, and the HEVC `.mp4` for Safari), Donut, and the Spider Mech mp4
+- [x] 🎨 Insubordinates model: eyes and teeth misaligned in the viewer (fixed in Blender by the user, 5 Dec)
+- [x] 💻 Spider Mech model orange: `tools/spider-mech-tint.py` gives `Scratched Metal Orange` and `Gray` their own colour textures in the exported `.glb` (rerun after every re-export)
+- [x] 💻 Videos can take `crop: <width/height>` in their content entry to show only a centred part (Spider Mech video: 1.1444, cuts the black side bars)
+- [x] 💻 Descriptions for every project (16 Dec)
+- [x] 🛠 Upload the orange `spider_mech_model_01.glb` and `images/portfolio_page.mp4` (H.264, for Safari); both checked on the CDN, byte for byte, 16 Dec. The Spider Mech poster didn't need re-uploading: the CDN copy is the same frame, only re-compressed
 
 ### Top of the page
-- [ ] 🎨 **A11** Render the title screen
-- [ ] 💻 Title inside a screen, like the screens on the homepage — ⏳ needs A11 (a CSS stand-in for now)
+- [x] 🎨 **A11** Render the title screen (`portfolio/images/portfolio_page.webm`, 3.4 s loop)
+- [x] 💻 Title screen: the A11 video in the section frame (`.framed`, shared with the projects), heading kept for screen readers
 - [x] 💻 A short instruction: the images, videos and models below can be clicked to interact with them
 
 ### Text
 - [x] 💻 Font: Inconsolata (free, SIL Open Font License; `bert/public/fonts/`), a Consolas look-alike. Consolas itself needs a paid web licence from Monotype
 
 ### Navigation
-- [ ] 💻 Corner button back to `/home`: a placeholder now
+- [ ] 💻 Check the Portfolio ⇄ Home flight on a real iPhone and in Safari (headless Chromium checked desktop, WebM only)
+- [x] 🛠 `home.mp4` and `home_reverse.mp4` on the CDN (the user's HEVC, `hvc1`, plays in Safari; checked 16 Dec)
+- [x] 💻 Corner Home button (`portfolio/images/home`, `home_reverse` on hover), the same size as the cockpit's Portfolio screen. Clicking Portfolio on `/home`: black behind the button, it travels up, then left into the corner, turns into Home, and `/portfolio` fades in behind it. Clicking Home runs it backwards (`bert/src/lib/flyButton.ts`, about 1.2 s; plain navigation for reduced motion or new-tab clicks). In the projects' screw frame, which fades in once the page has, and out before the flight back (16 Dec)
 
 ### Projects
 - [ ] 💻 Filler: the same panel can repeat in both strips of one cell (make the picker avoid it); maybe try `FILLER_LINES` 3 (denser) or another `FILLER_FILL` in `bert/src/lib/portfolio.ts`
@@ -155,33 +162,45 @@ Same as the Portfolio and Showdown screens. Two clips: `elephant_sim` (the scree
 - [x] 💻 Each project's pieces in a collage, with filler: rows of equal height that fill the width, built at build time. Filler panels are never cropped: each filler cell is 2 half-height strips of whole panels (turned to fit), evenly spaced
 - [x] 🛠 Upload the filler glow layers (`detail_{buttons,keys,switches}_glow_{1,2}.webp`)
 - [x] 💻 Filler lights: the red/lit parts of the buttons, keys and switches pulse slowly, each set on its own timing (`tools/portfolio-glow.py` makes the glow layers; CSS opacity only, paused off screen and for reduced motion)
+- [x] 💻 Filler lights pulse stronger: `@keyframes alive` widened to 0.05–1 in `Collage.astro` (5 Dec), checked in a real browser along with the red pop-up, 3D viewer and cropped Spider Mech video (user, by 16 Dec)
+- [x] 💻 Accent colour red (`#ff7a62`, glow `rgb(255 70 45)`, the filler lights' red) across the page and the 3D viewer, was green. Porthole water stays teal
 - [x] 💻 Clicking any piece opens it large in a pop-up (`<dialog>`): full-size image or video with controls
 - [x] 💻 Videos load only when they come near the screen, and pause when they leave it (`muted playsinline`)
 
 ### Frame round each project section
+- [x] 💻 Screws and rivets no longer squashed or cut: screwless `frame_plate.webp` stretched, plus screw/rivet sprites placed by the script in `portfolio.astro`, ends fixed and evenly spaced between (5 Dec; `tools/portfolio-frame.py` makes all five images, uploaded and checked). The old `frame_outer.webp` is unused
 - [x] 🛠 Upload `frame_outer.webp` and `frame_lip.webp` to `portfolio/images/`
 - [x] 🎨 **A13** Render the screen border (`border.png`)
+- [x] 💻 Screw frame checked on a real iPhone (user, by 16 Dec)
 - [x] 💻 A 9-slice frame round each project section, cut from `border.png` by `tools/portfolio-frame.py`: outer frame + rivet rail repeat (cut where the screw pattern mirrors, so it meets the corners cleanly), inner lip stretches. Pieces keep a plain CSS border
 
 ### 3D models
-- [ ] 🎨 **A18** For every 3D model in the portfolio, deliver **two files**: the model itself and a still image of it (rendered in Blender), as `<project>_model_01_still.webp`. Until then the collage shows a "3D model" panel
-- [ ] 💻 Decide how to load the high-res models as the user scrolls to them (to revisit). The collage shows the still render; only an opened model is live (browsers allow about 16 live 3D views per page) — ⏳ needs A18
-- [x] 💻 The 3D viewer in the pop-up: three.js (`bert/src/lib/modelViewer.ts`), loaded only when a model opens, styled as a sub monitor: studio light with a faint teal rim, scanlines, readouts (name, triangles, angle), Reset / Auto-rotate, a terminal-style loading bar. Draco decoder copied to `bert/public/draco/`
+- [x] 💻 The 3D viewer in the pop-up: three.js (`bert/src/lib/modelViewer.ts`), loaded only when a model opens, styled as a sub monitor: studio light with a faint red rim, scanlines, readouts (name, angle; triangle count removed 16 Dec), Reset / Auto-rotate, a terminal-style loading bar. Draco decoder copied to `bert/public/draco/`
 
 ### Portholes between sections
-Pin and scrub, built (`Porthole.astro`): each porthole pins (`position: sticky`) while the page scrolls on, and the water behind the glass moves up and gets darker with depth. The porthole is `portfolio/images/window_render_lighter` on the `window_blank` wall.
-- [ ] ❓ Decide: replace A15/A16 with one small depth gradient (~256 × 4096, sliced per porthole by depth) plus one seamless, vertically tiling detail texture or video loop, so the art doesn't depend on the number of projects? (proposed 4 Dec, no answer yet)
-- [ ] 🎨 **A15** Render the tall fish video. Plain mp4 (no transparency needed). Keep it under about 4000 px tall: phones, iPhones especially, struggle to decode taller video
-- [ ] 🎨 **A16** Render the water getting darker with depth as one tall gradient image, with the fish video on top, so the video can stay small
-- [ ] 💻 Swap the placeholder colour gradient behind the glass for A16 + A15 — ⏳ needs A15, A16
-- [ ] 🎨 **A17** The monster
-- [ ] 💻 The last porthole, at the end of the page, looks out on the monster — ⏳ needs A17
+Pin and scrub, built (`Porthole.astro`): each porthole pins (`position: sticky`) while the page scrolls on, and the water behind the glass (`portfolio/images/deep_blue`) pans up and gets darker with depth. The porthole is `portfolio/images/window_render_lighter` on the `window_blank` wall.
+- [ ] 🛠 Re-upload `portfolio_web/images/deep_blue.mp4` and invalidate `/portfolio/images/deep_blue.mp4`: the one up is from the old render; the new one is made from `deep_blue2.mov` (429 frames, 17.875 s, matching the WebM that's up)
+- [ ] 🎨 deep_blue loop: the jellyfish jump back at the 18 s loop point (last frame ≠ first). Optional fix in the render
 - [x] 🎨 **A14** Render the porthole as an image with a transparent hole (`window_render_lighter`)
 - [x] 💻 Pin-and-scrub portholes, with a colour gradient as the water
+- [x] 🎨 **A15 + A16** replaced by one video, `deep_blue` (1080 × 1920, 18 s, its own blue-to-dark gradient, opaque), 16 Dec
+- [x] 💻 Film grain over the porthole water (`bert/public/static/images/grain.png`, 128 px grey noise, overlay blend, new offset ~24×/s, still for reduced motion): hides the blocks compression leaves in the dark water (16 Dec)
+- [x] 💻 Water is `deep_blue`: glass-wide, panned top to bottom by scroll, darker per porthole by depth (black overlay up to 70%), plays only on screen, still for reduced motion (16 Dec)
 
 ### Phones
-- [ ] 💻 Check on a real iPhone (tested only in a headless browser at 390 × 844): one piece per line, no filler, porthole sized to the screen
 - [x] 💻 Let this page work in portrait (the "rotate to landscape" prompt is gone site-wide)
+- [x] 💻 Checked on a real iPhone: one piece per line, no filler, porthole sized to the screen (user, by 16 Dec)
+
+## Portfolio page (`/portfolio`) — after release
+Moved here 16 Dec. Until then the collage shows a "3D model" panel (with "Click to view 3D model") and the last porthole shows the water like the others.
+
+### 3D models
+- [ ] 🎨 **A18** For every 3D model in the portfolio, deliver **two files**: the model itself and a still image of it (rendered in Blender), as `<project>_model_01_still.webp` (or a short turntable loop, which shows more clearly that it's 3D: decide first). Until then the collage shows a "3D model" panel
+- [ ] 💻 Decide how to load the high-res models as the user scrolls to them (to revisit). The collage shows the still render; only an opened model is live (browsers allow about 16 live 3D views per page) — ⏳ needs A18
+
+### Last porthole
+- [ ] 🎨 **A17** The monster
+- [ ] 💻 The last porthole, at the end of the page, looks out on the monster — ⏳ needs A17
 
 ## Pokémon Showdown (`/showdown`) — after release
 A clone of the open-source Pokémon Showdown **server** (`pokemon-showdown`, not the client), with the custom game mode on its own git branch. Rough goals for now; to be fleshed out when the work starts.

@@ -23,7 +23,6 @@ import TvSwitch from './TvSwitch.astro';
     <div class="stage"></div>
     <div class="scan" aria-hidden="true"></div>
     <p class="hud tl" data-hud="name"></p>
-    <p class="hud tr" data-hud="tris"></p>
     <p class="hud bl" data-hud="angle" aria-hidden="true"></p>
     <div class="hud br">
       <button type="button" data-act="reset">Reset</button>
@@ -99,7 +98,6 @@ import TvSwitch from './TvSwitch.astro';
     const ticket = ++opening;
     modelView.hidden = false;
     hud('name').textContent = label;
-    hud('tris').textContent = '';
     hud('angle').textContent = '';
     hud('loading').textContent = 'LOADING …';
     hud('loading').hidden = false;
@@ -110,9 +108,8 @@ import TvSwitch from './TvSwitch.astro';
       onProgress: (f, bytes) => {
         hud('loading').textContent = f === null ? `LOADING ${mb(bytes)}` : `LOADING ${bar(f)} ${Math.round(f * 100)}%`;
       },
-      onLoaded: (tris) => {
+      onLoaded: () => {
         hud('loading').hidden = true;
-        hud('tris').textContent = `${tris.toLocaleString('en-US')} TRIS`;
       },
       onError: () => {
         hud('loading').textContent = 'SIGNAL LOST: the model could not be loaded';
@@ -310,7 +307,6 @@ import TvSwitch from './TvSwitch.astro';
   }
 
   .tl { top: 0.8rem; left: 1rem; }
-  .tr { top: 0.8rem; right: 1rem; }
   .bl { bottom: 0.9rem; left: 1rem; }
 
   .br {

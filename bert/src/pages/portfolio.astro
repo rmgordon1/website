@@ -38,6 +38,7 @@ const projects = await Promise.all(
 );
 
 const wall = mediaUrl('/portfolio/images/window_blank.webp');
+const homeVideo = (name: string, ext: string) => mediaUrl(`/portfolio/images/${name}.${ext}`);
 const titleVideo = (ext: string) => mediaUrl(`/portfolio/images/portfolio_page.${ext}`);
 const frame = (name: string) => `url(${mediaUrl(`/portfolio/images/${name}.webp`)})`;
 const frameVars = [
@@ -52,8 +53,41 @@ const n = projects.length;
 
 <BaseLayout title="Portfolio — Bert" scroll>
   <link slot="head" rel="preload" href={url('/fonts/inconsolata-400.woff2')} as="font" type="font/woff2" crossorigin />
-  {/* Placeholder corner button back to the cockpit. */}
-  <a class="home-button" href={url('/home')}>◂ home</a>
+  {/* Arriving from /home (see lib/flyButton.ts): start black with only the
+      Home button showing, before the first paint. */}
+  <script is:inline slot="head">
+    try {
+      var fly = JSON.parse(sessionStorage.getItem('bert:fly') || 'null');
+      sessionStorage.removeItem('bert:fly');
+      if (fly && fly.to === 'portfolio' && Date.now() - fly.at < 10000) document.documentElement.classList.add('fly-in');
+    } catch (e) {}
+  </script>
+
+  {/* Corner button back to the cockpit, the same size as the cockpit's
+      Portfolio screen, in the projects' screw frame. `rest` and `lit` (on
+      hover) are the Home button; `back` is the lit Portfolio button, loaded
+      on hover for the flight back. */}
+  <div class="framed home-frame" id="home-frame" style={frameVars}>
+  <div class="home-screen">
+  <a
+    class="home-button"
+    href={url('/home')}
+    aria-label="Home"
+    data-back-webm={mediaUrl('/homepage/final_portfolio_reverse.webm')}
+    data-back-mp4={mediaUrl('/homepage/final_portfolio_reverse.mp4')}
+  >
+    {['home', 'home_reverse'].map((name) => (
+      <video class={name === 'home' ? 'rest' : 'lit'} autoplay muted loop playsinline aria-hidden="true">
+        <source src={homeVideo(name, 'webm')} type='video/webm; codecs="vp9"' />
+        <source src={homeVideo(name, 'mp4')} type="video/mp4" />
+      </video>
+    ))}
+    <video class="back" muted loop playsinline preload="none" aria-hidden="true"></video>
+  </a>
+  </div>
+  <div class="frame-bolts" aria-hidden="true"><i class="frame-unit"></i></div>
+  </div>
+  <div class="fly-cover" aria-hidden="true"></div>
 
   <main class="portfolio" style={`--wall: url(${wall}); ${frameVars}`}>
     <header class="intro">
@@ -85,7 +119,7 @@ const n = projects.length;
           </div>
           <div class="frame-bolts" aria-hidden="true"><i class="frame-unit"></i></div>
         </section>
-        <Porthole from={i / n} to={(i + 1) / n} last={i === n - 1} />
+        <Porthole from={i / n} to={(i + 1) / n} last={i === n - 1} mirror={i % 2 === 1} />
       </>
     ))}
   </main>
@@ -158,6 +192,83 @@ const n = projects.length;
   const layers = document.querySelectorAll<HTMLElement>('.frame-bolts');
   const ro = new ResizeObserver((entries) => entries.forEach((e) => place(e.target as HTMLElement)));
   layers.forEach((layer) => ro.observe(layer));
+</script>
+
+
+<script>
+  /* The Home button's flight back to /home, and the arrival from it. See
+   * lib/flyButton.ts. */
+  import {
+    BOX, T, cockpitFrame, pickSrc, plainClick, prefetch, reducedMotion,
+    setArrival, swap, travel, whenReady,
+  } from '../lib/flyButton';
+
+  const html = document.documentElement;
+  const btn = document.querySelector<HTMLAnchorElement>('.home-button');
+  const cover = document.querySelector<HTMLElement>('.fly-cover');
+
+  if (btn && cover) {
+    const back = btn.querySelector<HTMLVideoElement>('.back')!;
+    const frame = document.querySelector<HTMLElement>('.home-frame');
+    const faces = [...btn.querySelectorAll<HTMLVideoElement>('.rest, .lit')];
+    let busy = false;
+
+    // The lit Portfolio button is only needed for the flight: load it when
+    // the pointer or a finger gets to the Home button.
+    const load = () => {
+      prefetch(btn.href);
+      if (back.src) return;
+      back.src = pickSrc(btn.dataset.backWebm!, btn.dataset.backMp4!, true);
+      back.load();
+    };
+    btn.addEventListener('pointerenter', load);
+    btn.addEventListener('focus', load);
+    btn.addEventListener('touchstart', load, { passive: true });
+
+    btn.addEventListener('click', async (e) => {
+      if (busy || !plainClick(e) || reducedMotion()) return;
+      e.preventDefault();
+      busy = true;
+      load();
+      back.play().catch(() => {});
+      frame?.classList.add('frame-off');
+      cover.style.pointerEvents = 'auto';
+      await cover.animate([{ opacity: 0 }, { opacity: 1 }], {
+        duration: T.fade, easing: 'ease-out', fill: 'forwards',
+      }).finished;
+      await whenReady(back, 600);
+      await swap(faces, back);
+      // Right, then down, to where the Portfolio screen is on the cockpit.
+      const f = cockpitFrame();
+      const u = f.width / 1920;
+      const r = btn.getBoundingClientRect();
+      await travel(btn, f.left + BOX.x * u - r.left, f.top + BOX.y * u - r.top, 'x');
+      setArrival('home');
+      location.href = btn.href;
+    });
+
+    // Back button after the flight: put the page back as it was.
+    window.addEventListener('pageshow', (e) => {
+      if (!e.persisted || !busy) return;
+      [btn, cover, back, ...faces].forEach((el) => el.getAnimations().forEach((a) => a.cancel()));
+      cover.style.pointerEvents = '';
+      frame?.classList.remove('frame-off');
+      back.pause();
+      busy = false;
+    });
+
+    // Arrival from /home: fade the black away once the button can draw.
+    if (html.classList.contains('fly-in')) {
+      whenReady(faces[0], 800).then(async () => {
+        const a = cover.animate([{ opacity: 1 }, { opacity: 0 }], {
+          duration: T.reveal, easing: 'ease-in', fill: 'forwards',
+        });
+        await a.finished;
+        html.classList.remove('fly-in');
+        a.cancel();
+      });
+    }
+  }
 </script>
 
 <style>
@@ -317,28 +428,124 @@ const n = projects.length;
     margin: 0 0 0.75em;
   }
 
+  .description :global(a) {
+    color: var(--accent);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+
   .description:empty {
     margin-bottom: 1rem;
   }
 
-  .home-button {
+  /* ---- Home button ---------------------------------------------------- *
+   * The same size as the Portfolio screen on the cockpit: --frame-w repeats
+   * HomePage.astro's .stage__frame width (desktop, then phones and tablets),
+   * and --bu is one px of its 1920×1080 canvas. The videos are drawn on that
+   * canvas, so each is placed to show only the button's box (488, 239,
+   * 216×174; BOX in lib/flyButton.ts).
+   * Round it, the projects' screw frame (.framed), 24 canvas px thick
+   * (FRAME_T), 16px from the corner (MARGIN). .home-screen is the dark strip
+   * inside the frame's lip, so the lip doesn't cover the button's edges:
+   * the button ends up cornerOffset() from the corner. The frame is hidden
+   * while the page fades in from the flight (html.fly-in) and fades in
+   * after; it fades out (.frame-off) before the flight back. */
+  .framed.home-frame {
+    --frame-w: min(100vw, 100svh * 16 / 9);
+    --bu: calc(var(--frame-w) / 1920);
+    --t: calc(24 * var(--bu));
     position: fixed;
-    top: 1rem;
-    left: 1rem;
-    z-index: 10;
-    padding: 0.45rem 0.8rem;
-    font-family: 'Inconsolata', Consolas, Menlo, monospace;
-    font-size: 0.85rem;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: var(--accent, #ff7a62);
-    background: rgb(9 5 5 / 0.85);
-    border: 1px solid #3d4348;
-    border-radius: 3px;
+    top: 16px;
+    left: 16px;
+    z-index: 50;
   }
 
-  .home-button:hover,
+  @media (hover: none) and (pointer: coarse) {
+    .framed.home-frame {
+      --frame-w: min(max(100vw, 100svh * 16 / 9), 100vw / 0.54, 100svh / 0.42 * 16 / 9);
+    }
+  }
+
+  .home-screen {
+    padding: calc(35 * var(--u) + 2px);
+    background: #07090a;
+  }
+
+  .home-frame::before,
+  .home-frame::after,
+  .home-frame .frame-bolts {
+    transition: opacity 0.25s ease;
+  }
+
+  .home-screen {
+    transition: background-color 0.25s ease;
+  }
+
+  /* Hidden: the frame, and the dark strip (not the button inside it). */
+  :global(html.fly-in) .home-frame::before,
+  :global(html.fly-in) .home-frame::after,
+  :global(html.fly-in) .home-frame .frame-bolts,
+  .home-frame.frame-off::before,
+  .home-frame.frame-off::after,
+  .home-frame.frame-off .frame-bolts {
+    opacity: 0;
+  }
+
+  :global(html.fly-in) .home-screen,
+  .home-frame.frame-off .home-screen {
+    background-color: transparent;
+  }
+
+  .home-button {
+    position: relative;
+    display: block;
+    width: calc(216 * var(--bu));
+    height: calc(174 * var(--bu));
+    overflow: hidden;
+    border-radius: calc(6 * var(--bu));
+    background: #000;
+  }
+
+  .home-button video {
+    position: absolute;
+    left: calc(-488 * var(--bu));
+    top: calc(-239 * var(--bu));
+    width: calc(1920 * var(--bu));
+    height: calc(1080 * var(--bu));
+    max-width: none;
+  }
+
+  .home-button .lit,
+  .home-button .back {
+    opacity: 0;
+  }
+
+  .home-button .lit {
+    transition: opacity 0.28s ease;
+  }
+
+  .home-button:hover .lit,
+  .home-button:focus-visible .lit {
+    opacity: 1;
+  }
+
   .home-button:focus-visible {
-    border-color: #ff7a62;
+    outline: 2px solid var(--accent, #ff7a62);
+    outline-offset: 3px;
+  }
+
+  /* Black over the page, under the Home button: faded out on arrival from
+   * /home (html.fly-in, set by the head script), faded in on leaving. */
+  .fly-cover {
+    position: fixed;
+    inset: 0;
+    z-index: 49;
+    background: #000;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  :global(html.fly-in) .fly-cover {
+    opacity: 1;
   }
 </style>

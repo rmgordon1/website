@@ -6,3 +6,5 @@ media:
   - render_02
   - model_01
 ---
+
+Made for the August 2026 Blender Guru course challenge.
