@@ -319,7 +319,9 @@ kbd
     letter-spacing: 0.02em;
 }
 
-.start__panel button
+/* The pause menu's "return home" is a link dressed as these buttons. */
+.start__panel button,
+.start__panel .menu__home
 {
     margin-top: 1.6rem;
     padding: 0.8em 2.2em;
@@ -333,7 +335,8 @@ kbd
     transition: background 0.2s, border-color 0.2s;
 }
 
-.start__panel button:hover
+.start__panel button:hover,
+.start__panel .menu__home:hover
 {
     border-color: #e10600;
     background: rgba(225, 6, 0, 0.2);
@@ -770,8 +773,21 @@ body.is-portfolio .touch
 .start__panel .menu__resume
 {
     margin: 0;
-    padding: 0.45em 1.8em;
+    padding: 0.45em 1.3em;
     font-size: 0.8em;
+}
+
+.menu__actions
+{
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+}
+
+.start__panel .menu__home
+{
+    display: inline-block;
+    text-decoration: none;
 }
 
 .menu__panel .start__hint
@@ -1004,40 +1020,6 @@ body.is-touch .menu__touch
     background: rgba(225, 6, 0, 0.35);
 }
 
-.menu__bio
-{
-    margin: 0 0 1rem;
-    font-size: 1.05rem;
-    line-height: 1.55;
-}
-
-.menu__page a.menu__button
-{
-    display: inline-block;
-    padding: 0.35em 1.3em;
-    border: 1px solid #e10600;
-    border-radius: 999px;
-    background: rgba(225, 6, 0, 0.15);
-    color: #e10600;
-    font-family: "Neon", sans-serif;
-    font-size: 1.3rem;
-    text-decoration: none;
-    text-shadow: 0 0 0.25em rgba(225, 6, 0, 0.7);
-}
-
-.menu__page a.menu__button:hover
-{
-    background: rgba(225, 6, 0, 0.3);
-}
-
-.menu__links
-{
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.4rem 1.4rem;
-    margin: 1.1rem 0 1.2rem !important;
-}
-
 /* An achievement just earned: centred, upper middle of the screen, below the
    lap clock and course notices and above the car. Pops in rather than sliding. */
 .toast
@@ -1191,8 +1173,11 @@ body.is-portfolio .toast
         position: fixed;
         inset: 0;
         z-index: 40;
-        display: grid;
-        place-items: center;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 2.5rem;
         padding: 2rem;
         background: #000;
         color: #e10600;
@@ -1200,6 +1185,32 @@ body.is-portfolio .toast
         font-size: clamp(2.2rem, 10vw, 3.5rem);
         text-align: center;
         text-shadow: 0 0 0.12em rgba(225, 6, 0, 0.85), 0 0 0.45em rgba(225, 6, 0, 0.45);
+    }
+}
+
+/* Its box is square, so the skull fits the same space upright and turned. */
+.rotate__skull
+{
+    width: min(70vw, 45vh);
+    height: min(70vw, 45vh);
+    object-fit: contain;
+    animation: rotate-turn 2.8s infinite;
+}
+
+/* Upright 1 s, a clockwise quarter turn in 0.8 s, sideways 1 s, then snap back. */
+@keyframes rotate-turn
+{
+    0%, 35.7% { transform: rotate(0deg); animation-timing-function: ease-in-out; }
+    64.3%, 100% { transform: rotate(90deg); }
+}
+
+/* Reduced motion: the skull rests sideways, the way the phone should go. */
+@media (prefers-reduced-motion: reduce)
+{
+    .rotate__skull
+    {
+        animation: none;
+        transform: rotate(90deg);
     }
 }
 

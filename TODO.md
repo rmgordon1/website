@@ -22,8 +22,7 @@ Tick art off in its own section; [All art](#all-art) below is the index.
 | A6 | Preset spray tag designs | Images | Elephant simulator | Spray tags |
 | A7 | Spray can (held in hand) | Model | Elephant simulator | Spray tags |
 | A8 | Top-left screen: "Elephant simulator" (done: WebM and mp4) | Transparent video 🍎 | Homepage | — |
-| A9 | Fish with www.thebertgordon.com on it | Transparent video 🍎 | Homepage | Fish layer |
-| A10 | Cockpit for portrait phones (maybe a crop of the current render: see the Portrait section) | Transparent video 🍎 (unless cropped in CSS) | Homepage | Portrait homepage |
+| A9 | Fish with www.thebertgordon.com on it | Transparent video 🍎 | Homepage (after release) | Fish layer |
 | A11 | Title screen ("Portfolio" in a screen) | Render | Portfolio | Top of the page |
 | A12 | Sub control objects, as filler (done: `detail_*`) | Renders | Portfolio | — |
 | A13 | Screen border, for 9-slice (done: `border.png`) | Render | Portfolio | — |
@@ -36,6 +35,7 @@ Tick art off in its own section; [All art](#all-art) below is the index.
 | A20 | Pokémon models | Models (source to decide) | Pokémon Showdown (after release) | Centrifuge background |
 | A21 | Top-right screen: "About" | Transparent video 🍎 | About me (after release) | About hotspot |
 | A22 | Clusters of interactive 3D objects | Models | About me (after release) | About page |
+| A23 | Filler gauge needles and dial pointers on their own, plus the panels without them | Renders | Portfolio (after release) | Moving filler needles and dials |
 
 ### Formats for every browser, including Apple
 Only transparent videos need the Mac. Everything else is made once, on any machine, and works on Macs and iPhones as is.
@@ -109,17 +109,8 @@ Same as the Portfolio and Showdown screens. Two clips: `elephant_sim` (the scree
 - [x] 💻 Remove the placeholder "elephant simulator →" corner button
 - [x] 🍎 Encode `elephant_sim.mp4` and `elephant_sim_reverse.mp4` on the Mac and upload them under `homepage/`
 
-### Fish in the background
-- [ ] 🎨🍎 **A9** Render the fish with www.thebertgordon.com written on it (transparent: [WebM + mp4 on the Mac](#formats-for-every-browser-including-apple))
-- [ ] 🛠 Upload it to CloudFront under `homepage/` — ⏳ needs A9
-- [ ] 💻 Layer it between the cockpit (sub controls) video and the underwater background, and make it swim by often — ⏳ needs A9
-
-### Portrait
-- [ ] 🎨 **A10** The cockpit for portrait phones. **Might not need a new render:** try keeping only the middle of the current one (the two screen columns and the glass between them) and dropping the control panels at the edges. That middle is roughly square (about 1020 × 1080 of the 1920 × 1080 frame), so on a tall phone it fills the width with room above and below for the underwater background. The hotspots would still line up with the screens. The crop can be done in CSS on the existing videos: no new files and no Mac step. A new render or a re-encoded crop is a transparent video, so it needs the Mac (🍎)
-- [ ] 💻 A version of the homepage designed for portrait phones (today portrait only shows "rotate to landscape") — ⏳ needs A10
-
 ### Navigation
-- [ ] 💻 New portfolio menu navigation to replace the removed Projects menu
+- [x] 💻 New portfolio menu navigation to replace the removed Projects menu
 
 ## Portfolio page (`/portfolio`) — before release
 `bert/src/pages/portfolio.astro`, with `bert/src/components/portfolio/` and `bert/src/lib/portfolio.ts`. One Markdown file per project in `bert/src/content/portfolio/` (the body is the description), newest first. Everything in this section has to be done before release.
@@ -127,8 +118,6 @@ Same as the Portfolio and Showdown screens. Two clips: `elephant_sim` (the scree
 **Media naming:** `portfolio/<project>/<project>_<kind>_<nn>.<ext>`, kind = `render`, `video`, `model`, `reference`. Renders: `<name>.webp` (full size, for the pop-up) and `<name>_1600.webp` (the collage). Videos: `.mp4` (+ `.webm` if transparent) and `_poster.webp`. Models: `.glb` and `_still.webp` (A18). After adding files, run `tools/portfolio-sizes.py` so the collage knows their proportions. Preview before uploading: serve the files locally and build with `PUBLIC_MEDIA_BASE=<that address>`.
 
 ### Media
-- [ ] 🍎 Re-encode the TV mp4 smaller with `tools/screen-video.sh ~/Documents/DaVinci/tv.mov death_outside_the_head_tv`: the uploaded one is 20 MB (WebM: 1.1 MB) and has audio and timecode tracks
-- [ ] 🎨 Spider Mech: the `Painted metal light`/`dark` tints and the orange's AO edge wear are still lost in export (procedural nodes). Bake in Blender if they matter
 - [x] 💻 Rename everything to the scheme and make web copies (WebP; videos re-encoded to H.264, silent audio dropped)
 - [x] 💻 Death Outside the Head's videos play inside the TV (`tv:` in its content file, `TvSwitch.astro`), in the collage and the pop-up, with a TV on/off switch that's remembered. The TV section is gone
 - [x] 💻 Donut project: a render and a video
@@ -149,13 +138,11 @@ Same as the Portfolio and Showdown screens. Two clips: `elephant_sim` (the scree
 - [x] 💻 Font: Inconsolata (free, SIL Open Font License; `bert/public/fonts/`), a Consolas look-alike. Consolas itself needs a paid web licence from Monotype
 
 ### Navigation
-- [ ] 💻 Check the Portfolio ⇄ Home flight on a real iPhone and in Safari (headless Chromium checked desktop, WebM only)
 - [x] 🛠 `home.mp4` and `home_reverse.mp4` on the CDN (the user's HEVC, `hvc1`, plays in Safari; checked 16 Dec)
 - [x] 💻 Corner Home button (`portfolio/images/home`, `home_reverse` on hover), the same size as the cockpit's Portfolio screen. Clicking Portfolio on `/home`: black behind the button, it travels up, then left into the corner, turns into Home, and `/portfolio` fades in behind it. Clicking Home runs it backwards (`bert/src/lib/flyButton.ts`, about 1.2 s; plain navigation for reduced motion or new-tab clicks). Bare, flush in the top-left corner (a framed strip across the top was tried and dropped, 16 Dec) (16 Dec)
+- [x] 💻 Check the Portfolio ⇄ Home flight on a real iPhone and in Safari (headless Chromium checked desktop, WebM only) (user, by 22 Dec)
 
 ### Projects
-- [ ] 💻 Filler: the same panel can repeat in both strips of one cell (make the picker avoid it); maybe try `FILLER_LINES` 3 (denser) or another `FILLER_FILL` in `bert/src/lib/portfolio.ts`
-- [ ] 🎨 Filler movement: render the gauge needles and dial pointers on their own (plus the panels without them) so they can twitch and turn
 - [x] 🎨 **A12** Render the sub's control objects, for filler (`portfolio/images/detail_*`)
 - [x] 💻 One file per project (Astro content collection), so adding a project never touches the layout
 - [x] 💻 One section per project as you scroll down, each with a title, dates and a description
@@ -179,17 +166,25 @@ Same as the Portfolio and Showdown screens. Two clips: `elephant_sim` (the scree
 
 ### Portholes between sections
 Pin and scrub, built (`Porthole.astro`): each porthole pins (`position: sticky`) while the page scrolls on, and the water behind the glass (`portfolio/images/deep_blue`) pans up and gets darker with depth. The porthole is `portfolio/images/window_render_lighter` on the `window_blank` wall.
-- [ ] 🛠 Re-upload `portfolio_web/images/deep_blue.mp4` and invalidate `/portfolio/images/deep_blue.mp4`: the one up is from the old render; the new one is made from `deep_blue2.mov` (429 frames, 17.875 s, matching the WebM that's up)
-- [ ] 🎨 deep_blue loop: the jellyfish jump back at the 18 s loop point (last frame ≠ first). Optional fix in the render
 - [x] 🎨 **A14** Render the porthole as an image with a transparent hole (`window_render_lighter`)
 - [x] 💻 Pin-and-scrub portholes, with a colour gradient as the water
 - [x] 🎨 **A15 + A16** replaced by one video, `deep_blue` (1080 × 1920, 18 s, its own blue-to-dark gradient, opaque), 16 Dec
 - [x] 💻 Film grain over the porthole water (`bert/public/static/images/grain.png`, 128 px grey noise, overlay blend, new offset ~24×/s, still for reduced motion): hides the blocks compression leaves in the dark water (16 Dec)
 - [x] 💻 Water is `deep_blue`: glass-wide, panned top to bottom by scroll, darker per porthole by depth (black overlay up to 70%), plays only on screen, still for reduced motion (16 Dec)
+- [x] 🛠 Re-upload `portfolio_web/images/deep_blue.mp4` and invalidate `/portfolio/images/deep_blue.mp4`: the one up is from the old render; the new one is made from `deep_blue2.mov` (429 frames, 17.875 s, matching the WebM that's up) (checked on the CDN, byte for byte, 22 Dec)
+- [x] 🎨 deep_blue loop: the jellyfish jump back at the 18 s loop point (last frame ≠ first). Optional fix in the render (user, by 22 Dec)
 
 ### Phones
 - [x] 💻 Let this page work in portrait (the "rotate to landscape" prompt is gone site-wide)
 - [x] 💻 Checked on a real iPhone: one piece per line, no filler, porthole sized to the screen (user, by 16 Dec)
+
+## Homepage (`/home`, the cockpit) — after release
+`bert/src/components/HomePage.astro`. Moved here 22 Dec.
+
+### Fish in the background
+- [ ] 🎨🍎 **A9** Render the fish with www.thebertgordon.com written on it (transparent: [WebM + mp4 on the Mac](#formats-for-every-browser-including-apple))
+- [ ] 🛠 Upload it to CloudFront under `homepage/` — ⏳ needs A9
+- [ ] 💻 Layer it between the cockpit (sub controls) video and the underwater background, and make it swim by often — ⏳ needs A9
 
 ## Portfolio page (`/portfolio`) — after release
 Moved here 16 Dec. Until then the collage shows a "3D model" panel (with "Click to view 3D model") and the last porthole shows the water like the others.
@@ -201,6 +196,14 @@ Moved here 16 Dec. Until then the collage shows a "3D model" panel (with "Click 
 ### Last porthole
 - [ ] 🎨 **A17** The monster
 - [ ] 💻 The last porthole, at the end of the page, looks out on the monster — ⏳ needs A17
+
+### Media
+- [ ] 🍎 Re-encode the TV mp4 smaller with `tools/screen-video.sh ~/Documents/DaVinci/tv.mov death_outside_the_head_tv`: the uploaded one is 20 MB (WebM: 1.1 MB) and has audio and timecode tracks
+
+### Filler
+- [ ] 💻 Filler: the same panel can repeat in both strips of one cell (make the picker avoid it); maybe try `FILLER_LINES` 3 (denser) or another `FILLER_FILL` in `bert/src/lib/portfolio.ts`
+- [ ] 🎨 **A23** Filler movement: render the gauge needles and dial pointers on their own (plus the panels without them)
+- [ ] 💻 Make the filler needles twitch and the dial pointers turn — ⏳ needs A23
 
 ## Pokémon Showdown (`/showdown`) — after release
 A clone of the open-source Pokémon Showdown **server** (`pokemon-showdown`, not the client), with the custom game mode on its own git branch. Rough goals for now; to be fleshed out when the work starts.
@@ -237,26 +240,25 @@ The homepage's top-right screen (above "Pokémon Showdown") links to it.
 ### The page
 - [ ] 🎨 **A22** Model the clusters of 3D objects
 - [ ] 💻 Clusters of 3D objects you can click on and interact with, with a much more professional look, along the lines of https://madbox.io/ and https://www.luni.app/ — ⏳ needs A22
-- [ ] 💻 Share the bio and links with the game menu's About tab, so they're written once
 
 ## Deployment / infrastructure
-- [ ] 🛠 Test the new URL layout (`ab11c4b`) before deploying: `docker compose up -d --build`, then `/` → `/home`, the screen links, `/elephant-simulator/`, the dive back to `/home`, and an iPhone
 - [ ] 🛠 Automate startup on boot: `sudo systemctl enable docker` (containers use `restart: unless-stopped`), then retire `bert/workflow.sh`
 - [x] Containerize the site — `compose.yaml`: `web` (nginx: Astro site at `/`, game at `/elephant-simulator/`, `/api/` proxied) + `api` (Node + SQLite on the `game-data` volume)
 - [x] First real build on the Jetson
 - [x] Fix `reverse-tunnel.service` (`[Install]` header) and re-enable the tunnel
 - [x] Back up the `game-data` volume
+- [x] 🛠 Test the new URL layout (`ab11c4b`) before deploying: `docker compose up -d --build`, then `/` → `/home`, the screen links, `/elephant-simulator/`, the dive back to `/home`, and an iPhone (user, by 22 Dec)
 
 ## Features
-- [ ] 💻 Replace the placeholder bio and social links in the menu's About tab (`threejs/src/index.html`)
-- [ ] 💻 "Turn your phone sideways" screen (rotating skull? the skull model already exists) — from `todo.txt`
 - [x] Database: first-come-first-served player names + best lap (`api/`, `threejs/src/game/PlayerName.js`)
 - [x] Show the leaderboard in the game: top 6 on `leaderboard.glb`, fetched on page load and refreshed after logging in or finishing a lap (`threejs/src/world/LeaderboardText.js`)
 - [x] Build a wall around the play area (`wall.glb` segments with `outpost.glb` towers, both already on CloudFront)
 - [x] Mobile / touch compatibility for the three.js game (`threejs/src/game/TouchControls.js`)
 - [x] Pause menu with controls, achievements, settings and about (`threejs/src/game/Menu.js`)
+- [x] 💻 Removed the game menu's About tab (bio, links, portfolio button, furniture credit): the About page will be its own thing. A "return home" link to `/home` sits beside resume instead (`data-home-link`, `HOME_URL`) (22 Dec)
 - [x] Hand over from the game to the site on a real iPhone
 - [x] Link from the three.js game to the portfolio
+- [x] 💻 "Turn your phone sideways" screen: the dithered skull render (`threejs/src/assets/images/turn_image_dither.webp`, original in `~/blender/Death Outside the Head/`) turns clockwise on a loop above "rotate to landscape"; rests sideways for reduced motion (22 Dec)
 
 ## Stretch goals
 - [ ] 💻 Secret base placement (new table keyed on `players.id`, new entry in `api/src/db.js` MIGRATIONS)

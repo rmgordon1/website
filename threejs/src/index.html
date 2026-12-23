@@ -71,7 +71,11 @@
         </div>
     </div>
 
-    <div class="rotate" role="alert">rotate to landscape</div>
+    <!-- Upright on touch: the skull turns sideways, over and over. -->
+    <div class="rotate" role="alert">
+        <img class="rotate__skull" src="./assets/images/turn_image_dither.webp" alt="" width="1382" height="1035">
+        <span>rotate to landscape</span>
+    </div>
 
     <div class="cheater" data-cheater role="alert" hidden>cheater</div>
 
@@ -92,7 +96,10 @@
         <div class="start__panel menu__panel">
             <header class="menu__head">
                 <h1>paused</h1>
-                <button type="button" class="menu__resume" data-start-button>resume</button>
+                <div class="menu__actions">
+                    <a class="menu__resume menu__home" data-home-link href="/home">return home</a>
+                    <button type="button" class="menu__resume" data-start-button>resume</button>
+                </div>
             </header>
             <p class="start__hint" data-start-hint hidden></p>
 
@@ -100,7 +107,6 @@
                 <button type="button" role="tab" data-menu-tab="controls" aria-selected="true">controls</button>
                 <button type="button" role="tab" data-menu-tab="achievements" aria-selected="false">achievements <span class="menu__count" data-achievement-count></span></button>
                 <button type="button" role="tab" data-menu-tab="settings" aria-selected="false">settings</button>
-                <button type="button" role="tab" data-menu-tab="about" aria-selected="false">about</button>
             </nav>
 
             <section class="menu__page" role="tabpanel" data-menu-page="controls">
@@ -196,19 +202,6 @@
                         </li>
                     </ul>
                 </div>
-            </section>
-
-            <section class="menu__page" role="tabpanel" data-menu-page="about" hidden>
-                <!-- Placeholder bio and links: swap in the real ones. -->
-                <p class="menu__bio">Hi, I'm Bert. This is a placeholder bio: a couple of lines about who I am, what I build, and what I'm looking for.</p>
-                <a class="menu__button" data-portfolio-link href="/portfolio">go to the portfolio</a>
-                <ul class="menu__links">
-                    <li><a href="#" target="_blank" rel="noopener">github</a></li>
-                    <li><a href="#" target="_blank" rel="noopener">linkedin</a></li>
-                    <li><a href="#">email</a></li>
-                </ul>
-                <h2>credits</h2>
-                <p class="menu__note">Furniture: <a href="https://superhivemarket.com/products/furniture-free" target="_blank" rel="noopener">"Furniture FREE"</a> by ithappystudios, on Superhive Market.</p>
             </section>
         </div>
     </div>

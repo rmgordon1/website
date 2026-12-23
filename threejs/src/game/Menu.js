@@ -1,6 +1,6 @@
 import { ACHIEVEMENTS } from './Achievements.js'
 import { SENSITIVITY } from './Settings.js'
-import { PORTFOLIO_URL } from '../config.js'
+import { HOME_URL } from '../config.js'
 
 /** How long an unlock toast stays up, in milliseconds. */
 const TOAST_MS = 3200
@@ -8,8 +8,8 @@ const TOAST_MS = 3200
 const CONFIRM_MS = 3000
 
 /**
- * The pause screen's menu: tabs for controls, achievements, settings and
- * about. HUD still shows and hides the screen; this fills it in. View and
+ * The pause screen's menu: tabs for controls, achievements and settings.
+ * HUD still shows and hides the screen; this fills it in. View and
  * invert stay with HUD, which already labels them.
  */
 export class Menu
@@ -39,12 +39,13 @@ export class Menu
         this.matrixSkyLabel = document.querySelector('[data-matrix-sky-label]')
         this.matrixSkyToggle = document.querySelector('[data-matrix-sky-toggle]')
         this.toast = document.querySelector('[data-toast]')
+
+        // "return home" beside resume. HOME_URL, because dev serves the site on another port.
+        const home = document.querySelector('[data-home-link]')
+        if (home) home.href = HOME_URL
         this.toastQueue = []
         this.toastTimer = null
         this.confirmTimer = null
-
-        const portfolio = document.querySelector('[data-portfolio-link]')
-        if (portfolio) portfolio.href = PORTFOLIO_URL
 
         for (const tab of this.tabs) tab.addEventListener('click', () => this.showTab(tab.dataset.menuTab))
 
