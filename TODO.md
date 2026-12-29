@@ -14,7 +14,7 @@ Tick art off in its own section; [All art](#all-art) below is the index.
 
 | ID | What | Kind | For | Code waiting on it |
 | --- | --- | --- | --- | --- |
-| A1 | South castle, remade: darker, sharper | Model | Elephant simulator | Load the south castle model |
+| A1 | South castle, remade: darker, sharper (done: `evil_castle.glb`) | Model | Elephant simulator | Load the south castle model |
 | A2 | Wing statues: four, all different (one per wing, 2 wings per castle) | Models | Elephant simulator | Place the statues |
 | A3 | Pledge spot inside each castle: an altar or banner | Model | Elephant simulator | Pledge interaction |
 | A4 | Castle sigils, one per castle | Icons | Elephant simulator | Allegiance on leaderboard and name tag |
@@ -36,6 +36,8 @@ Tick art off in its own section; [All art](#all-art) below is the index.
 | A21 | Top-right screen: "About" | Transparent video 🍎 | About me (after release) | About hotspot |
 | A22 | Clusters of interactive 3D objects | Models | About me (after release) | About page |
 | A23 | Filler gauge needles and dial pointers on their own, plus the panels without them | Renders | Portfolio (after release) | Moving filler needles and dials |
+| A24 | Periscope eyepiece coming down to the viewer | Transparent video 🍎 | About me (after release) | Periscope entrance |
+| A25 | The periscope's outside, rising up through the water | Video | About me (after release) | Periscope entrance |
 
 ### Formats for every browser, including Apple
 Only transparent videos need the Mac. Everything else is made once, on any machine, and works on Macs and iPhones as is.
@@ -60,15 +62,21 @@ Everything in this section has to be done before release.
 - [x] 💻 Intro checked on a real iPhone after the freeze fix (user, by 16 Dec)
 
 ### Castles: make north and south visually distinct
-- [ ] 🎨 **A1** Remake the south castle in Blender: darker colours and a sharper model
-- [ ] 💻 Load the new model for the south castle only; the north castle keeps `triple_castle.glb` — ⏳ needs A1
+- [x] 🎨 **A1** Remake the south castle in Blender: darker colours and a sharper model (`triple_castle/evil_castle.blend`, 22 Dec)
+- [x] 🛠 Pixelate `evil_castle.glb` like `triple_castle.glb`: `tools/castle-pixelate.py` (textures 16× smaller, box filter, PNG, nearest sampling; the material UVs become the only UV set). Rerun after every re-export (22 Dec)
+- [x] 🛠 Upload `evil_castle.glb` to the CDN as `models/evil_castle.glb` (user; checked byte for byte, 22 Dec)
+- [x] 💻 The south castle loads `evil_castle.glb`, stretched 1.08 × 0.9 × 1.08 like its Blender object: `RING_MODELS` in `Castle.js` scales the hand-measured deck, stairs, door, dock tip, elephant berth and cloud; its slate base is the deck (22 Dec)
+- [x] 💻 Checked the south castle in a real browser (user, 22 Dec)
+- [x] 💻 Both ring castles drawn at 1.5× the size (`RING_SIZE = 1.5` in `Castle.js`; 2× was too big): the hand-measured boxes, the deck-relative heights in `measureCastleCollision` and the player's step-up on them all scale with it. The nearest hoop is now 29 m from a castle wall (was 40 m) (22 Dec)
+- [x] 💻 South interior in black brick: `interior_evil.glb` (`interior.glb` with `evil_castle.glb`'s Black Painted Bricks; on the CDN, checked byte for byte), loaded by `INTERIOR_URLS` in `Interior.js`, no stone swap, red lamp (`LAMP_COLOURS`). Bricks follow the old stone's UVs, so they may be bigger than outside (22 Dec)
+- [x] 💻 Checked the bigger castles in a real browser: the stairs and courtyard on foot, the doors, landing on the decks, and the race past the castle fronts (user, 22 Dec)
 
 ### Interiors
 Each castle has an entry room plus one room on each flank (the wings).
-- [ ] 💻 Remove the furniture: the layouts and loading code in `threejs/src/world/Interior.js`
-- [ ] 🛠 Delete the `indoor_objects_collection` models from the CDN (after the code no longer loads them)
 - [ ] 🎨 **A2** Model the four wing statues in Blender, all different
 - [ ] 💻 Place a statue in the middle of each wing — ⏳ needs A2
+- [x] 💻 Remove the furniture: the layouts and loading code in `threejs/src/world/Interior.js`; the furniture test went with it (22 Dec)
+- [x] 🛠 Delete the `indoor_objects_collection` models from the CDN (after the code no longer loads them) (user; the CDN answers 403, 22 Dec)
 
 ### Name recovery
 A player's allegiance, portrait and tags are all tied to their name.
@@ -224,6 +232,8 @@ A clone of the open-source Pokémon Showdown **server** (`pokemon-showdown`, not
 - [ ] 💻 Soft bodies, if they perform well enough
 - [ ] 💻 Choose which Pokémon drop in: from your team, or the team you just battled
 - [ ] 💻 Maybe a search bar so a user can drop in a Pokémon of their choice
+- [ ] 💻 Maybe: 3 boxes in 3 of the 4 corners of the window, each showing a Pokémon model (picked by the means above). Under each model, a search button and a randomize button: search to pick a different model, or randomize
+- [ ] 💻 A model swapped out of a box is flung over the side of the screen, then comes back straight at the viewer and hits the glass of the monitor they're looking through (like in Super Smash Bros.) — with the corner boxes above
 
 ### Game modes
 - [ ] 💻 Replace the current mode's text commands with buttons
@@ -237,9 +247,16 @@ The homepage's top-right screen (above "Pokémon Showdown") links to it.
 - [ ] 🛠 Upload it to CloudFront under `homepage/` — ⏳ needs A21
 - [ ] 💻 A hotspot over the screen that links to `/about` and shows the video on hover: uncomment the `about` entry in `screens` in `HomePage.astro` — ⏳ needs A21
 
+### Periscope entrance
+- [ ] 🎨🍎 **A24** Render the periscope eyepiece coming down to the viewer, as a video overlaid on the cockpit (transparent: [WebM + mp4 on the Mac](#formats-for-every-browser-including-apple))
+- [ ] 🎨 **A25** Render the outside of the periscope going up through the water
+- [ ] 🛠 Upload both to CloudFront — ⏳ needs A24, A25
+- [ ] 💻 Clicking the About me screen plays the eyepiece video over the cockpit; after "looking into" the eyepiece, the view cuts to the periscope rising through the water, then the About page — ⏳ needs A24, A25
+
 ### The page
 - [ ] 🎨 **A22** Model the clusters of 3D objects
 - [ ] 💻 Clusters of 3D objects you can click on and interact with, with a much more professional look, along the lines of https://madbox.io/ and https://www.luni.app/ — ⏳ needs A22
+- [ ] 💻 The user moves left and right (looking round through the periscope) to see the different pieces of the About page
 
 ## Deployment / infrastructure
 - [ ] 🛠 Automate startup on boot: `sudo systemctl enable docker` (containers use `restart: unless-stopped`), then retire `bert/workflow.sh`

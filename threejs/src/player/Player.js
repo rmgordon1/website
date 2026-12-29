@@ -136,7 +136,8 @@ export class Player
             for (const castle of this.world.castles)
             {
                 const top = castle.surfaceAt(x, z)
-                if (top <= feetY + STEP_UP && top > highest) highest = top
+                // A bigger castle has taller steps, so it lets her step that much higher.
+                if (top <= feetY + STEP_UP * (castle.stepScale ?? 1) && top > highest) highest = top
             }
         }
 

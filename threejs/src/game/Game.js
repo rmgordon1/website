@@ -641,7 +641,7 @@ export class Game
         })
 
         /** One room per triple castle, in the same order as outerCastles. */
-        this.interiors = this.outerCastles.map((castle, index) => new Interior(index))
+        this.interiors = CASTLE_RING.map((placement, index) => new Interior(index, placement.model))
         for (const interior of this.interiors) this.scene.add(interior.group)
         /** The room the player is in. Null outside. */
         this.interior = null

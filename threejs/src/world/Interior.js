@@ -2,8 +2,23 @@ import * as THREE from 'three'
 import { createGLTFLoader } from './gltfLoader.js'
 import { assetUrl } from '../config.js'
 
-/** The room behind a triple castle's door. Served out of static/. */
-const INTERIOR_URL = assetUrl('/models/interior.glb')
+/**
+ * The room behind each ring castle's door, by RING_MODELS entry. Served out
+ * of static/. The evil room is the same room in evil_castle's black brick.
+ */
+const INTERIOR_URLS = {
+    triple: assetUrl('/models/interior.glb'),
+    evil: assetUrl('/models/interior_evil.glb')
+}
+
+/** The lamp in the middle of each room, by RING_MODELS entry. Warm for the stone, red for the black brick. */
+const LAMP_COLOURS = {
+    triple: '#ffd2a0',
+    evil: '#ff3a2a'
+}
+
+/** Rooms that get the triple castles' pixelated stone swapped in. The evil room keeps its file's brick. */
+const STONE_ROOMS = new Set(['triple'])
 
 /** The file is the size of a doorway. Twice that fills the castle room. */
 const INTERIOR_SCALE = 2
@@ -13,54 +28,6 @@ const INTERIOR_SCALE = 2
  * Bigger inside than out. The door keeps its size.
  */
 const ROOM_GROWTH = 2
-
-/** The furniture pack. Real size, in metres, sharing one Textures.png. */
-const FURNITURE_URL = assetUrl('/models/indoor_objects_collection/')
-
-/**
- * One furniture layout per triple castle, in CASTLE_RING order (north, then
- * south), in the room's local metres. The door is at +Z on x = 0, the room
- * runs to z = -7, and x spans about ±13. The strip in front of the door is
- * kept clear for the spawn. Yaw turns the piece about its own centre, in
- * radians; at 0 a piece faces +Z, toward the door.
- */
-const NORTH_FURNITURE = [
-    // Sitting room, left of the door
-    { name: 'sofa_001', x: -7, z: -5.6, yaw: 0 },
-    { name: 'coffee_table_001', x: -7, z: -3.6, yaw: 0 },
-    { name: 'lounge_chair_001', x: -4.4, z: -3.6, yaw: -Math.PI / 2 },
-    { name: 'lamp_001', x: -9.6, z: -5.8, yaw: 0 },
-    { name: 'flower_001', x: -3.2, z: 1.2, yaw: 0 },
-    // Kitchen, right of the door
-    { name: 'kitchen_table_001', x: 7, z: -3.4, yaw: 0 },
-    { name: 'kitchen_chair_001', x: 6.1, z: -3.4, yaw: Math.PI / 2 },
-    { name: 'kitchen_chair_001', x: 7.9, z: -3.4, yaw: -Math.PI / 2 },
-    { name: 'fridge_001', x: 10, z: -6, yaw: 0 },
-    { name: 'coffee_machine_001', x: 3.2, z: 1.2, yaw: 0 },
-    // Back wall, facing the door
-    { name: 'air_hockey_001', x: 0, z: -4.6, yaw: 0 }
-]
-
-/** The same room the other way round: kitchen on the left, a TV lounge on the right. */
-const SOUTH_FURNITURE = [
-    // TV lounge, right of the door: the sofa faces the TV on the back wall
-    { name: 'tv_wall_001', x: 7, z: -6.3, yaw: 0 },
-    { name: 'coffee_table_001', x: 7, z: -4.4, yaw: 0 },
-    { name: 'sofa_001', x: 7, z: -2.6, yaw: Math.PI },
-    { name: 'lounge_chair_001', x: 9.4, z: -4.2, yaw: -Math.PI / 2 },
-    { name: 'lamp_001', x: 4.4, z: -6.2, yaw: 0 },
-    { name: 'flower_001', x: 3.2, z: 1.2, yaw: 0 },
-    // Kitchen, left of the door: the table against the back wall, the fridge on the side
-    { name: 'kitchen_table_001', x: -7, z: -5.2, yaw: 0 },
-    { name: 'kitchen_chair_001', x: -7.6, z: -4.3, yaw: Math.PI },
-    { name: 'kitchen_chair_001', x: -6.4, z: -4.3, yaw: Math.PI },
-    { name: 'fridge_001', x: -10.2, z: -2.5, yaw: Math.PI / 2 },
-    { name: 'coffee_machine_001', x: -3.2, z: 1.2, yaw: 0 },
-    // Air hockey turned side on, between the kitchen and the door
-    { name: 'air_hockey_001', x: -3.6, z: -1.2, yaw: Math.PI / 2 }
-]
-
-export const INTERIOR_LAYOUTS = [NORTH_FURNITURE, SOUTH_FURNITURE]
 
 /** The triple castles' pixelated stone, pulled out of triple_castle.glb. */
 const STONE_URL = assetUrl('/textures/stone_wall/')
@@ -188,8 +155,14 @@ function once(load)
     return () => promise ??= load()
 }
 
-/** The room's file, fetched once. Each room clones its scene; geometry and materials are shared. */
-const loadRoom = once(() => createGLTFLoader().loadAsync(INTERIOR_URL))
+/** Each room file, fetched once. Each room clones its scene; geometry and materials are shared. */
+const roomLoads = new Map()
+function loadRoom(model)
+{
+    const url = INTERIOR_URLS[model] ?? INTERIOR_URLS.triple
+    if (!roomLoads.has(url)) roomLoads.set(url, createGLTFLoader().loadAsync(url))
+    return roomLoads.get(url)
+}
 
 /** The four stone maps, fetched once for every room. */
 const loadStone = once(fetchStone)
@@ -215,91 +188,6 @@ async function fetchStone()
     })
 
     return stone
-}
-
-/** Furniture models by name, each fetched once for every room. Null when one failed. */
-const furnitureModels = new Map()
-
-/** The pack's base-colour textures by name, so every model shares one GPU copy. */
-const furnitureTextures = new Map()
-
-/**
- * Every model in the pack points at the same Textures.png, but each file is
- * loaded on its own, so each would upload its own 1024² copy to the GPU. The
- * first copy of a texture is kept; later ones are swapped for it and freed.
- */
-export function shareFurnitureTextures(scene, shared = furnitureTextures)
-{
-    scene.traverse((child) =>
-    {
-        if (!child.isMesh) return
-
-        const materials = Array.isArray(child.material) ? child.material : [child.material]
-        for (const material of materials)
-        {
-            const map = material?.map
-            if (!map?.name) continue
-
-            const kept = shared.get(map.name)
-            if (!kept)
-            {
-                shared.set(map.name, map)
-                continue
-            }
-            if (kept === map) continue
-
-            material.map = kept
-            map.dispose()
-            map.image?.close?.()
-        }
-    })
-}
-
-function loadFurnitureModel(name)
-{
-    if (!furnitureModels.has(name))
-    {
-        furnitureModels.set(name, createGLTFLoader().loadAsync(`${FURNITURE_URL}${name}.glb`).then(
-            (gltf) =>
-            {
-                shareFurnitureTextures(gltf.scene)
-                gltf.scene.traverse((child) =>
-                {
-                    if (!child.isMesh) return
-                    child.castShadow = true
-                    child.receiveShadow = true
-                })
-                return gltf.scene
-            },
-            (error) =>
-            {
-                console.warn(`Furniture ${name} failed to load.`, error)
-                return null
-            }
-        ))
-    }
-
-    return furnitureModels.get(name)
-}
-
-/**
- * Load each model in a layout once, and clone it for every placement. A
- * piece that fails is left out, and the room still opens.
- */
-async function loadFurniture(layout)
-{
-    const names = [...new Set(layout.map((piece) => piece.name))]
-    const models = new Map()
-
-    await Promise.all(names.map(async (name) =>
-    {
-        const model = await loadFurnitureModel(name)
-        if (model) models.set(name, model)
-    }))
-
-    return layout
-        .filter((piece) => models.has(piece.name))
-        .map((piece) => ({ ...piece, model: models.get(piece.name).clone() }))
 }
 
 /**
@@ -448,12 +336,13 @@ export class Interior
 {
     /**
      * @param {number} index Which triple castle this room is behind, in
-     *   CASTLE_RING order. Picks the furniture and where the room sits.
+     *   CASTLE_RING order. Picks where the room sits.
+     * @param {string} [model] The castle's RING_MODELS entry. Picks the room's file.
      */
-    constructor(index = 0)
+    constructor(index = 0, model = 'triple')
     {
         this.index = index
-        this.layout = INTERIOR_LAYOUTS[index] ?? INTERIOR_LAYOUTS[0]
+        this.model = model in INTERIOR_URLS ? model : 'triple'
         this.group = new THREE.Group()
         this.group.position.set(ORIGIN_X, 0, index * ROOM_SPACING_Z)
 
@@ -533,14 +422,15 @@ export class Interior
     {
         try
         {
-            const [gltf, furniture, stone] = await Promise.all([
-                loadRoom(),
-                loadFurniture(this.layout),
-                loadStone().catch((error) =>
-                {
-                    console.warn('Interior stone failed to load. Keeping the file\'s own.', error)
-                    return null
-                })
+            const [gltf, stone] = await Promise.all([
+                loadRoom(this.model),
+                STONE_ROOMS.has(this.model)
+                    ? loadStone().catch((error) =>
+                    {
+                        console.warn('Interior stone failed to load. Keeping the file\'s own.', error)
+                        return null
+                    })
+                    : null
             ])
             // A copy per room. Geometry and materials are shared, so the
             // stone and the facing below are set on the same materials twice,
@@ -587,7 +477,7 @@ export class Interior
             // The shell is closed, so the sun never reaches inside. A lamp
             // in the middle of the room lights the stone. Measured before the
             // root is parented, so the box is in this group's space.
-            const lamp = new THREE.PointLight('#ffd2a0', 30 * ROOM_GROWTH * ROOM_GROWTH, 0, 2)
+            const lamp = new THREE.PointLight(LAMP_COLOURS[this.model] ?? LAMP_COLOURS.triple, 30 * ROOM_GROWTH * ROOM_GROWTH, 0, 2)
             new THREE.Box3().setFromObject(shell ?? root).getCenter(lamp.position)
             this.group.add(lamp)
 
@@ -596,7 +486,6 @@ export class Interior
             const { floors, walls } = measureRoom(root, this.group)
             this.platforms = floors
             this.walls = walls
-            this.#furnish(furniture)
 
             if (door) this.#placeDoor(door)
             this.#sealEdges()
@@ -608,32 +497,6 @@ export class Interior
         {
             console.warn('Interior model failed to load.', error)
         }
-    }
-
-    /**
-     * Stand each piece on the floor where its layout puts it. Anything taller
-     * than a step is a wall, so the visitor walks round it.
-     */
-    #furnish(pieces)
-    {
-        const box = new THREE.Box3()
-
-        for (const { model, x, z, yaw } of pieces)
-        {
-            model.rotation.y = yaw
-            model.position.set(x, 0, z)
-            model.updateMatrixWorld(true)
-
-            // Not parented yet, so the box is in this group's space.
-            box.setFromObject(model)
-            model.position.y -= box.min.y
-            box.translate(new THREE.Vector3(0, -box.min.y, 0))
-
-            this.group.add(model)
-            if (box.max.y > 0.3) this.walls.push(box.clone())
-        }
-
-        if (pieces.length) console.info(`interior ${this.index}: ${pieces.length} pieces of furniture`)
     }
 
     /** The doorway is the wooden leaf. Spawn further into the room than the trigger. */

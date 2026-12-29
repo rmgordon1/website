@@ -1,0 +1,30 @@
+---
+/**
+ * SocialTags: the large preview card shown when a link to the site is sent
+ * in iMessage and other apps. Goes in <head>. The image must be a full
+ * https:// address, 1200x630. The game has its own copy of these tags in
+ * threejs/src/index.html.
+ */
+import { site, url } from '../config/site';
+
+interface Props {
+  title?: string;
+  description?: string;
+}
+
+const { title = site.title, description = site.description } = Astro.props;
+// Built as /home.html (build.format 'file'); the public address is /home.
+const pageUrl = new URL(Astro.url.pathname.replace(/\.html$/, ''), Astro.site);
+const image = new URL(url('/static/og/preview.png'), Astro.site);
+---
+
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="thebertgordon.com" />
+<meta property="og:title" content={title} />
+<meta property="og:description" content={description} />
+<meta property="og:url" content={pageUrl} />
+<meta property="og:image" content={image} />
+<meta property="og:image:type" content="image/png" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta name="twitter:card" content="summary_large_image" />

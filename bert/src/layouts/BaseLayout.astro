@@ -7,6 +7,7 @@
  */
 import '../styles/global.css';
 import GameHandoff from '../components/GameHandoff.astro';
+import SocialTags from '../components/SocialTags.astro';
 import { site, url } from '../config/site';
 
 interface Props {
@@ -39,6 +40,7 @@ const { title = site.title, description = site.description, scroll = false } = A
     <meta name="theme-color" content="#000000" />
 
     <title>{title}</title>
+    <SocialTags title={title} description={description} />
     <slot name="head" />
   </head>
   <body>

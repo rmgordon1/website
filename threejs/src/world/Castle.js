@@ -9,6 +9,8 @@ import { simplifyByClustering } from './simplifyByClustering.js'
 
 /** The outer castles. Served out of static/. */
 const RING_URL = assetUrl('/models/triple_castle.glb')
+/** The south castle: the triple castle's plan, remade darker. */
+const EVIL_URL = assetUrl('/models/evil_castle.glb')
 
 /** The castle you start in. Same export units as the ring, so it takes the same scale. */
 const MAIN_URL = assetUrl('/models/main_castle.glb')
@@ -184,9 +186,45 @@ export const MAIN_YAW = -Math.PI / 2
  * scale as the rings.
  */
 export const CASTLE_RING = [
-    { x: -151, z: -100, yaw: 0 },
-    { x: -151, z: 100, yaw: Math.PI }
+    { x: -151, z: -100, yaw: 0, model: 'triple' },
+    { x: -151, z: 100, yaw: Math.PI, model: 'evil' }
 ]
+
+/**
+ * The ring castles' models. Both are built on the triple castle's plan, in
+ * the same model units, so every box and point measured off triple_castle.glb
+ * fits either once it is multiplied by `stretch`: the Blender object's scale,
+ * which the glTF node carries (evil_castle is 8% wider and 10% shorter).
+ * `base` is the deck and walkway's material. It stays as the authored
+ * platforms instead of being measured.
+ */
+export const RING_MODELS = {
+    triple: { url: RING_URL, stretch: new THREE.Vector3(1, 1, 1), base: 'Metal Base' },
+    evil: { url: EVIL_URL, stretch: new THREE.Vector3(1.08, 0.9, 1.08), base: 'Weathered Slate' }
+}
+
+const NO_STRETCH = RING_MODELS.triple.stretch
+
+/**
+ * The ring castles are drawn this many times the starting castle's scale.
+ * Every hand-measured box and point is multiplied by it along with the
+ * model's own stretch, and so is how high a player can step on them.
+ */
+export const RING_SIZE = 1.5
+
+/** A ring model's full stretch from the triple castle's plan at SCALE: its own scale times RING_SIZE. */
+function ringStretch(model)
+{
+    return model.stretch.clone().multiplyScalar(RING_SIZE)
+}
+
+/** A box measured off the triple castle, fitted to a stretched copy. Changes `box`. */
+function stretchBox(box, stretch)
+{
+    box.min.multiply(stretch)
+    box.max.multiply(stretch)
+    return box
+}
 
 /**
  * [minX, maxX, minZ, maxZ] of the metal deck, in model units. Slices follow
@@ -332,9 +370,9 @@ function triangleHeight(px, pz, a, b, c)
  * The cheek walls sit just beside the treads. Cells here stay empty so a
  * riser cannot shove the player back off the step they are climbing.
  */
-function stairSlot(x, z)
+function stairSlot(x, z, stretch = NO_STRETCH)
 {
-    return Math.abs(x) < 0.9 * SCALE && z > 2.30 * SCALE && z < 3.28 * SCALE
+    return Math.abs(x) < 0.9 * SCALE * stretch.x && z > 2.30 * SCALE * stretch.z && z < 3.28 * SCALE * stretch.z
 }
 
 /**
@@ -347,6 +385,13 @@ export function measureCastleCollision(root, space = null, options = {})
     const deckY = options.deckY ?? DECK_Y
     const stairs = options.stairs !== false
     const sealDoor = options.sealDoor !== false
+    const stretch = options.stretch ?? NO_STRETCH
+    const base = options.base ?? 'Metal Base'
+    // Heights above the deck were tuned on the triple castle at SCALE. A
+    // taller copy has its courtyard and parapets that much higher.
+    const rise = stretch.y
+    const raisedMin = RAISED_MIN * rise
+    const raisedMax = RAISED_MAX * rise
     const floors = new Map()
     const walls = new Map()
     const intoLocal = new THREE.Matrix4()
@@ -363,7 +408,7 @@ export function measureCastleCollision(root, space = null, options = {})
         if (!child.isMesh) return
 
         const materialName = child.material?.name ?? ''
-        if (materialName.includes('Ivory') || materialName.includes('Metal Base')) return
+        if (materialName.includes('Ivory') || materialName.includes(base)) return
 
         const position = child.geometry.attributes.position
         const index = child.geometry.index
@@ -404,7 +449,7 @@ export function measureCastleCollision(root, space = null, options = {})
             if (ny > 0.72)
             {
                 const aboveDeck = maxY - deckY
-                if (aboveDeck < RAISED_MIN || aboveDeck > RAISED_MAX) continue
+                if (aboveDeck < raisedMin || aboveDeck > raisedMax) continue
 
                 const xStart = Math.floor(minX / FLOOR_CELL) * FLOOR_CELL + FLOOR_CELL * 0.5
                 const zStart = Math.floor(minZ / FLOOR_CELL) * FLOOR_CELL + FLOOR_CELL * 0.5
@@ -415,7 +460,7 @@ export function measureCastleCollision(root, space = null, options = {})
                     {
                         const height = triangleHeight(x, z, _a, _b, _c)
                         if (height === null) continue
-                        if (height - deckY < RAISED_MIN || height - deckY > RAISED_MAX) continue
+                        if (height - deckY < raisedMin || height - deckY > raisedMax) continue
 
                         const key = `${Math.round(x / FLOOR_CELL)},${Math.round(z / FLOOR_CELL)}`
                         const previous = floors.get(key)
@@ -423,13 +468,13 @@ export function measureCastleCollision(root, space = null, options = {})
                     }
                 }
             }
-            else if (Math.abs(ny) < 0.65 && maxY > deckY + 0.15)
+            else if (Math.abs(ny) < 0.65 && maxY > deckY + 0.15 * rise)
             {
                 // Fill the triangle, not just its edges. A door leaf is a few
                 // large faces, and walking the outline left the middle open.
                 const mark = (x, z) =>
                 {
-                    if (stairs && stairSlot(x, z)) return
+                    if (stairs && stairSlot(x, z, stretch)) return
 
                     const key = `${Math.round(x / FLOOR_CELL)},${Math.round(z / FLOOR_CELL)}`
                     const previous = walls.get(key)
@@ -489,17 +534,17 @@ export function measureCastleCollision(root, space = null, options = {})
     // Just enough that neighbouring samples overlap. The player radius already
     // stops the body short of the box, so a fatter pad reads as a gap.
     const wallPad = 0.04
-    const bodyLow = deckY + 0.05
-    const bodyHigh = deckY + 4.3
+    const bodyLow = deckY + 0.05 * rise
+    const bodyHigh = deckY + 4.3 * rise
 
     for (const span of walls.values())
     {
         const overlap = Math.min(span.maxY, bodyHigh) - Math.max(span.minY, bodyLow)
         if (overlap < 0.22) continue
 
-        const low = Math.max(span.minY, deckY - 0.4)
+        const low = Math.max(span.minY, deckY - 0.4 * rise)
         // Keep the barrier above a jump, or a short railing can be hopped.
-        const high = Math.max(Math.min(span.maxY, bodyHigh), deckY + 3.7)
+        const high = Math.max(Math.min(span.maxY, bodyHigh), deckY + 3.7 * rise)
         wallBoxes.push(new THREE.Box3(
             new THREE.Vector3(span.minX - wallPad, low, span.minZ - wallPad),
             new THREE.Vector3(span.maxX + wallPad, high, span.maxZ + wallPad)
@@ -508,7 +553,7 @@ export function measureCastleCollision(root, space = null, options = {})
 
     // The leaf and the stone frame around it. The outer face sits at about
     // model z 1.36; the volume stays on that face instead of out in the courtyard.
-    if (sealDoor) wallBoxes.push(wallBox(-1.02, 1.02, 1.24, 1.37))
+    if (sealDoor) wallBoxes.push(stretchBox(wallBox(-1.02, 1.02, 1.24, 1.37), stretch))
 
     return { floors: floorBoxes, walls: wallBoxes }
 }
@@ -1081,20 +1126,19 @@ function loadTemplate(url)
     return templatePromises.get(url)
 }
 
-export async function loadCastleModel(url = RING_URL)
+export async function loadCastleModel(url = RING_URL, size = 1)
 {
     const template = await loadTemplate(url)
     const root = new THREE.Group()
-    root.scale.setScalar(SCALE)
+    root.scale.setScalar(SCALE * size)
     root.add(template.clone(true))
     return root
 }
 
-/** Deck, stairs, and (once measured) courtyard, shared by the outer castles. */
-let sharedCollision = null
-let ringMeasured = false
-/** Solid voxels for flight, shared by the outer castles. */
-let ringFlightVoxels = null
+/** Deck, stairs, and (once measured) courtyard, shared by the outer castles of one model. By RING_MODELS entry. */
+const sharedCollision = new Map()
+/** Solid voxels for flight, shared the same way. Set once a copy of that model has been measured. */
+const ringFlightVoxels = new Map()
 
 /**
  * Flight collision is a 3D occupancy grid of the castle's real surfaces, in
@@ -1310,9 +1354,9 @@ export function voxelSweepSphere(grid, ox, oy, oz, dx, dy, dz, max, radius)
     return max
 }
 
-function ringCollision()
+function ringCollision(model = RING_MODELS.triple)
 {
-    if (sharedCollision) return sharedCollision
+    if (sharedCollision.has(model)) return sharedCollision.get(model)
 
     const platforms = DECK_FOOTPRINT.map((span) => deckBox(...span))
     for (const [modelY, minX, maxX, minZ, maxZ] of STAIR_TREADS)
@@ -1320,11 +1364,13 @@ function ringCollision()
         platforms.push(raisedBox(modelY, minX, maxX, minZ, maxZ))
     }
 
-    sharedCollision = {
-        platforms,
-        walls: WALL_FOOTPRINT.map((span) => wallBox(...span))
+    const stretch = ringStretch(model)
+    const collision = {
+        platforms: platforms.map((box) => stretchBox(box, stretch)),
+        walls: WALL_FOOTPRINT.map((span) => stretchBox(wallBox(...span), stretch))
     }
-    return sharedCollision
+    sharedCollision.set(model, collision)
+    return collision
 }
 
 function scaledBox(span, top)
@@ -1514,16 +1560,25 @@ function mainLipWalls()
 export class Castle
 {
     /**
-     * @param {{ x?: number, z?: number, yaw?: number, loadModel?: boolean, variant?: 'ring' | 'main' }} [placement]
+     * @param {{ x?: number, z?: number, yaw?: number, loadModel?: boolean, variant?: 'ring' | 'main', model?: keyof typeof RING_MODELS }} [placement]
      *   `yaw` turns the door (local +Z) in the horizontal plane.
-     *   `main` is the starting castle. `ring` is one of the triple castles.
+     *   `main` is the starting castle. `ring` is one of the triple castles,
+     *   and `model` says which RING_MODELS entry it is built from.
      */
-    constructor({ x = 0, z = 0, yaw = 0, loadModel = true, variant = 'ring' } = {})
+    constructor({ x = 0, z = 0, yaw = 0, loadModel = true, variant = 'ring', model = 'triple' } = {})
     {
         this.x = x
         this.z = z
         this.yaw = yaw
         this.variant = variant
+        /** Which ring model, and how far it is stretched from the triple castle's plan. */
+        this.ringModel = RING_MODELS[model] ?? RING_MODELS.triple
+        /** How far this castle is stretched from the triple castle's plan at SCALE, size included. */
+        this.stretch = variant === 'main' ? NO_STRETCH : ringStretch(this.ringModel)
+        /** The player can step this many times higher here: the steps are that much taller. */
+        this.stepScale = this.stretch.y
+        /** Walkable top of this castle's deck, in world metres. */
+        this.deckY = variant === 'main' ? MAIN_DECK_Y : DECK_Y * this.stretch.y
         this.cosYaw = Math.cos(yaw)
         this.sinYaw = Math.sin(yaw)
 
@@ -1549,7 +1604,7 @@ export class Castle
         }
         else
         {
-            const collision = ringCollision()
+            const collision = ringCollision(this.ringModel)
             /** Standable tops, in this castle's local space. */
             this.platforms = collision.platforms
             /** AABBs that push the player back in XZ, in local space. */
@@ -1557,7 +1612,11 @@ export class Castle
             /** Solid voxels the elephant cannot fly through. Filled in when the mesh arrives. */
             this.flightVoxels = null
             this.hoop = null
-            this.berth = RING_ELEPHANT
+            this.berth = new THREE.Vector3(
+                RING_ELEPHANT.x * this.stretch.x,
+                this.deckY + (RING_ELEPHANT.y - DECK_Y),
+                RING_ELEPHANT.z * this.stretch.z
+            )
             this.berthYaw = 0
         }
 
@@ -1604,12 +1663,12 @@ export class Castle
         /** The bobbing cloud under the court. Null until it has been built. */
         this.cloud = null
 
-        const url = variant === 'main' ? MAIN_URL : RING_URL
+        const url = variant === 'main' ? MAIN_URL : this.ringModel.url
         // Out of step with the other castles' clouds.
         const cloudPhase = x * 0.037 + z * 0.061
         this.ready = loadModel
             ? Promise.all([
-                loadCastleModel(url),
+                loadCastleModel(url, variant === 'main' ? 1 : RING_SIZE),
                 loadCloud(CLOUD_LAYOUT[variant], cloudPhase).catch((error) =>
                 {
                     console.warn('Cloud model failed to load; the castle goes up without it.', error)
@@ -1621,6 +1680,9 @@ export class Castle
                     // Same parent as the castle mesh, so it shares SCALE.
                     if (cloud)
                     {
+                        // Stretched with the castle, so it still fills the deck's plan.
+                        // The model's root already carries RING_SIZE.
+                        if (this.variant !== 'main') cloud.group.scale.copy(this.ringModel.stretch)
                         model.add(cloud.group)
                         this.cloud = cloud
                     }
@@ -1841,9 +1903,10 @@ export class Castle
         if (this.variant !== 'ring') return false
 
         const local = this.worldToLocal(position.x, position.z)
-        return local.x >= -2.7 && local.x <= 2.7
-            && local.z >= 7.05 && local.z <= 8.55
-            && position.y >= 0.35 && position.y <= 2.15
+        const { x, y, z } = this.stretch
+        return local.x >= -2.7 * x && local.x <= 2.7 * x
+            && local.z >= 7.05 * z && local.z <= 8.55 * z
+            && position.y >= 0.35 * y && position.y <= 2.15 * y
     }
 
     /**
@@ -1852,9 +1915,9 @@ export class Castle
      */
     doorExit(target)
     {
-        const placed = this.localToWorld(0, 10.5)
+        const placed = this.localToWorld(0, 10.5 * this.stretch.z)
         const y = this.surfaceAt(placed.x, placed.z)
-        target.set(placed.x, Number.isFinite(y) ? y : DECK_Y, placed.z)
+        target.set(placed.x, Number.isFinite(y) ? y : this.deckY, placed.z)
         return this.yaw + Math.PI
     }
 
@@ -1918,7 +1981,7 @@ export class Castle
     {
         const local = this.variant === 'main'
             ? { x: (MAIN_DOOR.minX + MAIN_DOOR.maxX) * 0.5 * SCALE, y: MAIN_DOOR.y * SCALE, z: (MAIN_DOOR.maxZ - 0.35) * SCALE }
-            : { x: 0, y: DECK_Y, z: (5.58 - 0.3) * SCALE }
+            : { x: 0, y: this.deckY, z: (5.58 - 0.3) * SCALE * this.stretch.z }
         const placed = this.localToWorld(local.x, local.z)
         return target.set(placed.x, local.y, placed.z)
     }
@@ -1972,23 +2035,33 @@ export class Castle
             return
         }
 
-        // The outer castles share one set of boxes. Measure whichever copy
-        // arrives first, in that castle's own space.
-        if (ringMeasured)
+        // The hand-measured boxes assume the node's scale is the model's `stretch`.
+        const node = model.children[0]?.children[0]
+        const expected = this.ringModel.stretch
+        if (node && node.scale.distanceTo(expected) > 1e-4)
+            console.warn(`castle ${node.name}: the model's scale is ${node.scale.toArray().join(' x ')}, but RING_MODELS says ${expected.toArray().join(' x ')}. Update its stretch.`)
+
+        // Outer castles of one model share one set of boxes. Measure whichever
+        // copy arrives first, in that castle's own space.
+        const measured = ringFlightVoxels.get(this.ringModel)
+        if (measured)
         {
-            this.flightVoxels = ringFlightVoxels
+            this.flightVoxels = measured
             return
         }
 
-        const { floors, walls } = measureCastleCollision(model, this.group)
+        const { floors, walls } = measureCastleCollision(model, this.group, {
+            deckY: this.deckY,
+            stretch: this.stretch,
+            base: this.ringModel.base
+        })
         this.platforms.push(...floors)
         // The placeholder blocks were solid towers. The measured set follows
         // the stone, and leaves the stairs and the courtyard open.
         this.walls.splice(0, this.walls.length, ...walls)
-        ringFlightVoxels = measureFlightVoxels(model, this.group)
-        this.flightVoxels = ringFlightVoxels
-        ringMeasured = true
+        this.flightVoxels = measureFlightVoxels(model, this.group)
+        ringFlightVoxels.set(this.ringModel, this.flightVoxels)
 
-        console.info(`castle collision: ${floors.length} courtyard cells, ${walls.length} wall cells, ${ringFlightVoxels.count} flight voxels`)
+        console.info(`castle collision (${node?.name ?? 'ring'}): ${floors.length} courtyard cells, ${walls.length} wall cells, ${this.flightVoxels.count} flight voxels`)
     }
 }

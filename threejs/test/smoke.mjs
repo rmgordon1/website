@@ -6,7 +6,7 @@
 
 import * as THREE from 'three'
 import { Elephant, ELEPHANT } from '../src/entities/Elephant.js'
-import { Castle, CASTLE, CASTLE_RING, CLOUD_LAYOUT, MAIN_YAW, DECK_Y, measureFlightVoxels, voxelSphereHits, voxelSweepSphere } from '../src/world/Castle.js'
+import { Castle, CASTLE, CASTLE_RING, CLOUD_LAYOUT, MAIN_YAW, DECK_Y, RING_MODELS, RING_SIZE, measureFlightVoxels, voxelSphereHits, voxelSweepSphere } from '../src/world/Castle.js'
 import { Cloud, buildCloudGeometry, placePuffs } from '../src/world/Cloud.js'
 import { HOOP_COUNT, HOOP_Z_JITTER, Racetrack, START_HOOP, hoopPlacements, hoopPoint, paintFlag } from '../src/world/Racetrack.js'
 import { CHEATER_BURST, Confetti } from '../src/world/Confetti.js'
@@ -21,7 +21,6 @@ import { Boundary, FOOT_Y, OUTPOST_TOP, PITCH, WALL_TOP, boundaryLayout } from '
 import { fitToEnvelope, solidifyTusks } from '../src/entities/elephantModel.js'
 import { EyeFire, PURPLE_FLAME } from '../src/entities/EyeFire.js'
 import { Player } from '../src/player/Player.js'
-import { shareFurnitureTextures } from '../src/world/Interior.js'
 import { ACHIEVEMENTS, Achievements } from '../src/game/Achievements.js'
 import { SENSITIVITY, Settings } from '../src/game/Settings.js'
 
@@ -431,18 +430,18 @@ group('elephant behaviour', () =>
     let stillAirborne = 0
     for (const castle of [mainCastle, ...outerCastles])
     {
-        const walkway = castle.localToWorld(0, 4.2 * 5)
+        const walkway = castle.localToWorld(0, 4.2 * 5 * castle.stretch.z)
         const hovering = new Elephant(
-            new THREE.Vector3(walkway.x, DECK_Y + 8, walkway.z),
+            new THREE.Vector3(walkway.x, castle.deckY + 8, walkway.z),
             { loadModel: false, yaw: castle.yaw + Math.PI, floor: deckAt }
         )
         const spot = hovering.dismountSpot()
-        const onDeck = spot && Math.abs(spot.y - DECK_Y) < 0.05
-            && Math.abs(deckAt(spot.x, spot.z) - DECK_Y) < 0.05
+        const onDeck = spot && Math.abs(spot.y - castle.deckY) < 0.05
+            && Math.abs(deckAt(spot.x, spot.z) - castle.deckY) < 0.05
         if (onDeck) decks++
 
         const high = new Elephant(
-            new THREE.Vector3(walkway.x, DECK_Y + 30, walkway.z),
+            new THREE.Vector3(walkway.x, castle.deckY + 30, walkway.z),
             { loadModel: false, yaw: castle.yaw, floor: deckAt }
         )
         if (high.dismountSpot() === null) stillAirborne++
@@ -465,7 +464,7 @@ group('elephant behaviour', () =>
     check('can step onto every castle deck', decks === castleCount, `${decks}/${castleCount}`)
     check('too high over a castle is still airborne', stillAirborne === castleCount, `${stillAirborne}/${castleCount}`)
 
-    const homeDeck = mainCastle.localToWorld(0, 4.2 * 5)
+    const homeDeck = mainCastle.localToWorld(0, 4.2 * 5 * mainCastle.stretch.z)
     const underHome = new Elephant(
         new THREE.Vector3(homeDeck.x, DECK_Y - 30, homeDeck.z),
         { loadModel: false, floor: deckAt, castles }
@@ -474,7 +473,7 @@ group('elephant behaviour', () =>
     check('flying through the cloud under a castle stays there', underHome.position.y < DECK_Y - 20,
         underHome.position.y.toFixed(2))
 
-    const outerDeck = outerCastles[0].localToWorld(0, 4.2 * 5)
+    const outerDeck = outerCastles[0].localToWorld(0, 4.2 * 5 * outerCastles[0].stretch.z)
     const underOuter = new Elephant(
         new THREE.Vector3(outerDeck.x, DECK_Y - 30, outerDeck.z),
         { loadModel: false, floor: deckAt, castles }
@@ -484,18 +483,19 @@ group('elephant behaviour', () =>
         underOuter.position.y.toFixed(2))
 
     const caught = new Elephant(
-        new THREE.Vector3(homeDeck.x, DECK_Y - 0.4, homeDeck.z),
+        new THREE.Vector3(homeDeck.x, mainCastle.deckY - 0.4, homeDeck.z),
         { loadModel: false, floor: deckAt, castles }
     )
-    check('a deck still catches her when she meets it', Math.abs(caught.position.y - DECK_Y) < 0.05,
+    check('a deck still catches her when she meets it', Math.abs(caught.position.y - mainCastle.deckY) < 0.05,
         caught.position.y.toFixed(2))
 
     const outer = outerCastles[0]
-    const clear = outer.localToWorld(-3.45 * 5 - 2, 0)
+    const wallX = -3.45 * 5 * outer.stretch.x
+    const clear = outer.localToWorld(wallX - 2, 0)
     const origin = outer.localToWorld(0, 0)
     const east = outer.localToWorld(1, 0)
     const intoWall = new Elephant(
-        new THREE.Vector3(clear.x, DECK_Y + 2, clear.z),
+        new THREE.Vector3(clear.x, outer.deckY + 2, clear.z),
         {
             loadModel: false,
             yaw: Math.atan2(east.x - origin.x, east.z - origin.z),
@@ -506,7 +506,7 @@ group('elephant behaviour', () =>
     intoWall.forwardSpeed = 12
     intoWall.update(0.5, 0, { throttle: 1, pitch: 0, steer: 0, boost: false })
     const stopped = outer.worldToLocal(intoWall.position.x, intoWall.position.z)
-    check('castle stone stops the elephant', stopped.x < -3.45 * 5, stopped.x.toFixed(2))
+    check('castle stone stops the elephant', stopped.x < wallX, stopped.x.toFixed(2))
 
     const flightRoot = new THREE.Group()
     const towerMesh = new THREE.Mesh(
@@ -896,7 +896,7 @@ group('elephant behaviour', () =>
     const parkedAtDoor = new Elephant(door.clone(), { loadModel: false, yaw: doorYaw, floor: deckAt })
     const doorStep = parkedAtDoor.dismountSpot()
     check('the outer door still has a step off',
-        doorStep !== null && Math.abs(doorStep.y - DECK_Y) < 0.05
+        doorStep !== null && Math.abs(doorStep.y - mainCastle.deckY) < 0.05
             && Math.hypot(doorStep.x - parkedAtDoor.position.x, doorStep.z - parkedAtDoor.position.z) > ELEPHANT.beam * 0.4)
 
     const court = new Castle({ variant: 'main', loadModel: false })
@@ -1158,6 +1158,29 @@ group('flag stripes', () =>
     check('every hoop but the start ring flies its own flag', new Set(flags).size === HOOP_COUNT - 1)
 })
 
+group('the south castle is the evil castle', () =>
+{
+    const [north, south] = CASTLE_RING.map((placement) => new Castle({ ...placement, loadModel: false }))
+    const { stretch } = south
+    check('north keeps the triple castle, south is the evil one', north.ringModel === RING_MODELS.triple && south.ringModel === RING_MODELS.evil)
+    check('both are RING_SIZE times the starting castle\'s scale', north.stretch.x === RING_SIZE && Math.abs(stretch.x - 1.08 * RING_SIZE) < 1e-9)
+    check('its deck is lower by the stretch', Math.abs(south.deckY - DECK_Y * stretch.y) < 1e-9 && north.deckY === DECK_Y * RING_SIZE)
+    const step = (castle) => castle.surfaceAt(...Object.values(castle.localToWorld(0, 4.2 * 5 * castle.stretch.z)))
+    check('both walkways stand at their own deck height', Math.abs(step(north) - north.deckY) < 1e-9 && Math.abs(step(south) - south.deckY) < 1e-9)
+    const landing = (castle) =>
+    {
+        const spot = castle.localToWorld(0, 7.8 * castle.stretch.z)
+        return new THREE.Vector3(spot.x, 1.2 * castle.stretch.y, spot.z)
+    }
+    check('the door is in reach on each landing', north.atDoor(landing(north)) && south.atDoor(landing(south)))
+    const tooFar = south.localToWorld(0, 8.7 * stretch.z)
+    check('and not past the end of the south one', !south.atDoor(new THREE.Vector3(tooFar.x, 1.2 * stretch.y, tooFar.z)))
+    const berth = new THREE.Vector3()
+    south.elephantBerth(berth)
+    const local = south.worldToLocal(berth.x, berth.z)
+    check('the elephant waits beside the stretched walkway', Math.abs(local.x - 4.725 * stretch.x) < 1e-6 && Math.abs(berth.y - (south.deckY - 2.9)) < 1e-9)
+})
+
 group('dock beacons', () =>
 {
     const castles = [
@@ -1411,37 +1434,6 @@ group('Leaderboard and the cheater burst', () =>
     check('it starts across her whole body', Math.max(...distances) <= 4 && Math.max(...distances) > 3, Math.max(...distances).toFixed(2))
     for (let step = 0; step < 60; step++) explosion.update(0.1)
     check('and is gone a few seconds later', explosion.aliveCount() === 0, String(explosion.aliveCount()))
-})
-
-group('Furniture shares one texture', () =>
-{
-    // Each furniture file loads its own copy of Textures.png.
-    const furniture = (texture) =>
-    {
-        const scene = new THREE.Group()
-        scene.add(new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial({ map: texture })))
-        scene.add(new THREE.Mesh(new THREE.BoxGeometry(), [new THREE.MeshStandardMaterial({ map: texture }), new THREE.MeshStandardMaterial()]))
-        return scene
-    }
-    const named = (name) => Object.assign(new THREE.Texture(), { name })
-    const shared = new Map()
-    const first = named('Textures')
-    const second = named('Textures')
-    let freed = false
-    second.addEventListener('dispose', () => { freed = true })
-    const sofa = furniture(first)
-    const lamp = furniture(second)
-    shareFurnitureTextures(sofa, shared)
-    shareFurnitureTextures(lamp, shared)
-    const maps = []
-    lamp.traverse((child) => { if (child.isMesh) for (const m of [child.material].flat()) if (m.map) maps.push(m.map) })
-    check('a later copy is swapped for the first', maps.length === 2 && maps.every((map) => map === first), String(maps.length))
-    check('and the copy is freed', freed)
-    check('the first model keeps its own', sofa.children[0].material.map === first)
-    const unnamed = new THREE.Texture()
-    const other = furniture(unnamed)
-    shareFurnitureTextures(other, shared)
-    check('an unnamed texture is left alone', other.children[0].material.map === unnamed)
 })
 
 group('Achievements and settings', () =>

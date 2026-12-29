@@ -11,6 +11,7 @@
  *
  * Its own page, not BaseLayout: nothing here should be framed or rotate-prompted.
  */
+import SocialTags from '../components/SocialTags.astro';
 import { site, url } from '../config/site';
 
 const homeUrl = url('/home');
@@ -30,6 +31,7 @@ const homeUrl = url('/home');
     <link rel="apple-touch-icon" sizes="180x180" href={url('/icons/apple-touch-icon.png')} />
     <link rel="manifest" href={url('/site.webmanifest')} />
     <meta name="theme-color" content="#000000" />
+    <SocialTags />
   </head>
   <body>
     <div class="screen" data-screen>
